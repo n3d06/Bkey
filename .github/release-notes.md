@@ -1,30 +1,27 @@
-Bộ gõ tiếng Việt cho Windows 10/11.
+**gotiengviet đổi thành Bkey.** Đây là bản viết lại từ đầu bằng ngôn ngữ Blood, gọn nhẹ, chỉ gõ Telex ra Unicode.
 
-**Từ bản này, app tự cập nhật được.** Nút cập nhật của bản cũ chỉ mở trang web, nên lần này bạn tải và cài `gotiengviet-{version}-setup.exe` như trước. Từ bản sau, bấm nút **Cập nhật** là app tự tải, kiểm tra file, cài rồi mở lại. App không tự cài khi bạn chưa bấm. Cài đặt, danh sách gõ tắt và app loại trừ được giữ nguyên.
+**Có gì**
+- Phần bắt phím viết mới, không chặn phím nhả và không giữ phím lại, để tránh lỗi kẹt phím khi chơi game.
+- Gõ tắt, loại trừ ứng dụng, tự tắt khi chơi game.
+- Phím bật tắt và phím phục hồi từ, đổi được.
+- Âm thanh khi bật tắt, khởi động cùng Windows, giao diện mới.
 
-**Mới**
-- Bảng điều khiển xếp lại thành ba tab: Cơ bản, Phím tắt, Hệ thống. Rê chuột vào từng mục để xem mô tả.
-- Kiểu gõ: thêm VIQR, Microsoft VI Layout, Telex đơn giản 2, Telex + VNI và kiểu tự định nghĩa. Mục "Gõ w thành ư" cũ giờ là chọn giữa **Telex** (có) và **Telex đơn giản** (không).
-- Bảng mã: gõ được 17 bảng mã, có TCVN3 (ABC) và VNI Windows.
-- Công cụ chuyển mã cho Clipboard và file `.txt`, `.rtf`. Chữ đậm, màu, bảng được giữ; phông như `.VnTime` tự đổi theo bảng mã.
-- Gõ tắt: chèn được ngày giờ, chữ trong Clipboard, số đếm, đọc số thành chữ. Chữ tắt được có chữ số, như `k2`.
-- Loại trừ ứng dụng theo tiêu đề cửa sổ.
-- Tự tắt tiếng Việt trong game, dựa vào danh sách game của Windows. Mặc định tắt, bật trong cửa sổ Loại trừ ứng dụng. Game nào nhận sai thì bấm **Xem** rồi bỏ dấu.
-- Phím tắt với F1 đến F9, F11, F12, và phím phục hồi từ về đúng những phím đã gõ.
-- Thêm tùy chọn: tự viết hoa đầu câu, tự khôi phục từ sai, tắt kiểm tra chính tả, gửi phím qua Clipboard.
+**Không còn so với gotiengviet**
+- VNI, VIQR, các kiểu gõ khác, bảng mã cũ và công cụ chuyển mã.
+- Biến trong gõ tắt như `%dd/MM/yyyy%`.
+- Kiểm tra chính tả, tự viết hoa, tự khôi phục từ sai.
+- Loại trừ theo tiêu đề cửa sổ, nền tối, tự cập nhật.
 
-**Sửa**
-- `metro`, `matrix`, `patrol` không còn bị đặt dấu: từ kết thúc bằng c, ch, p, t chỉ nhận dấu sắc và nặng.
-- Windows gỡ mất phần bắt phím thì bộ gõ tự nối lại.
-- Cửa sổ mở nhanh hơn và không còn nháy trắng ở nền tối.
-- Icon khay to và rõ hơn, menu chuột phải gọn hơn.
+Cần các phần này thì dùng tiếp [0.1.0-beta.13](https://github.com/n3d06/gtv/releases/tag/v0.1.0-beta.13).
 
-**Lưu ý**
-- Bật "Sử dụng Clipboard để gửi phím" thì mỗi lần bỏ dấu chậm khoảng 0,1 giây. Chỉ bật khi gõ thường bị lỗi.
-- Chuyển mã chưa được thử với Word, Excel thật. Hãy giữ bản gốc trước khi chuyển tài liệu quan trọng.
+**Chuyển từ gotiengviet**
+1. Gỡ gotiengviet. Khi được hỏi có xóa danh sách không, chọn **Không**.
+2. Cài Bkey. Danh sách gõ tắt và loại trừ được dùng tiếp.
 
 **Cài**
-- `gotiengviet-{version}-setup.exe`: bản cài. Mặc định cài cho riêng bạn, không cần quyền admin.
-- `gotiengviet.exe`: chạy luôn, không cần cài. Bản này không tự cập nhật được.
+- `Bkey-{version}-setup.exe`: bản cài, không cần quyền admin.
+- `Bkey-{version}-portable.zip`: giải nén rồi chạy, giữ `vcruntime140.dll` nằm cạnh `Bkey.exe`.
 
-Exe chưa ký số nên SmartScreen có thể cảnh báo: More info > Run anyway.
+App chưa ký số nên SmartScreen có thể cảnh báo: More info > Run anyway.
+
+Đây là bản beta, chưa được thử nhiều trong game và trên Windows 10. Gặp lỗi thì báo ở [Issues](https://github.com/n3d06/gtv/issues).

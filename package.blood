@@ -1,6 +1,6 @@
 Package {
     name: "bkey"
-    version: "0.1.0"
+    version: "0.2.0-beta.1"
     entry: "bkey.main"
     windows: Windows {
         icon: "assets/bkey.ico"
