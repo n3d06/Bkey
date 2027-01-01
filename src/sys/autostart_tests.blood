@@ -1,0 +1,7 @@
+namespace bkey
+
+test "task file" {
+    let xml = task_xml("C:\\Trò chơi & khác\\Bkey.exe")
+    assert xml.contains("<Command>C:\\Trò chơi &amp; khác\\Bkey.exe</Command>")
+    assert utf16_text(utf16_bytes(xml)) == xml
+}

@@ -29,7 +29,7 @@ src/
     win32.blood      khai báo Win32
     registry.blood   đọc registry, danh sách game
     process.blood    tìm exe của một cửa sổ
-    autostart.blood  khởi động cùng Windows
+    autostart.blood  quyền admin, khởi động cùng Windows
   ui/              những gì nhìn thấy
     panel.blood      bảng điều khiển
     popup.blood      menu khay và hộp thông báo
@@ -57,6 +57,6 @@ Nằm trong `%APPDATA%\gotiengviet`, đọc lại mỗi khi đổi cửa sổ.
 
 1. Sửa `version` trong `package.blood` và nội dung `.github/release-notes.md`.
 2. Commit, đợi GitHub Actions xanh.
-3. Đẩy tag `v<version>`. Actions build lại và tạo bản phát hành; tag có dấu `-` là bản thử. Tag khác `version` thì dừng.
+3. `git tag -f latest`, rồi `git push -f origin latest`. Chỉ có một tag và một bản phát hành: Actions build lại và thay bản cũ. `version` có dấu `-` là bản thử.
 
 Exe cần `vcruntime140.dll`, nên bộ cài và bản portable luôn kèm file này.

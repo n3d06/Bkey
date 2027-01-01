@@ -19,7 +19,7 @@ priv const MESSAGE_W: i32 = 400
 
 /// Round corners, and the window edge Windows uses for the current theme.
 priv fn dress_window(w: u64) needs { Win } {
-    let round: u32 = 2
+    let round: u32 = 3
     let _ = Win.set_window_attribute(w, 33, mut round, 4)
     let dark: u32 = if is_dark() { 1 } else { 0 }
     let _ = Win.set_window_attribute(w, 20, mut dark, 4)
@@ -163,9 +163,9 @@ priv fn draw_button(w: u64, d: DrawItem) needs { Win } {
     let text = get_text(w, id)
     let font = send_to(w, id, WM_GETFONT, 0).to_u64()
     if id > ID_MENU {
-        let back = if pressed { LINE } else if hot { PICKED } else { CARD }
-        draw_box(dc, r, px(6, dpi), back, back, CARD)
-        draw_text(dc, text, Rect { left: r.left + px(12, dpi), ..r }, font, if id == ID_QUIT && hot { LINK_DOWN } else { INK }, 0)
+        let back = if pressed { LINE } else if hot { HOVER } else { CARD }
+        draw_box(dc, r, px(4, dpi), back, back, CARD)
+        draw_text(dc, text, Rect { left: r.left + px(12, dpi), ..r }, font, INK, 0)
         if id == ID_TOGGLE {
             let on = Win.send_message(find_self(), WM_ENABLED, 0, 0) != 0
             draw_switch(dc, Rect { right: r.right - px(10, dpi), ..r }, on, false, back, dpi)
@@ -182,7 +182,7 @@ priv fn draw_button(w: u64, d: DrawItem) needs { Win } {
     } else {
         CARD
     }
-    draw_box(dc, r, px(8, dpi), inside, if main { inside } else { LINE }, CARD)
+    draw_box(dc, r, px(4, dpi), inside, if main { inside } else { LINE }, CARD)
     draw_text(dc, text, r, font, if main { ON_RED } else { INK }, DT_CENTER)
 }
 

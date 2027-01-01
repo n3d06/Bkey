@@ -3,7 +3,7 @@ name: build
 on:
   push:
     branches: [main]
-    tags: ['v*']
+    tags: [latest]
   pull_request:
   workflow_dispatch:
 
@@ -68,11 +68,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $version = $env:GITHUB_REF_NAME.TrimStart('v')
-          if (-not (Test-Path "build/Bkey-$version-setup.exe")) { throw "package.blood does not say version $version" }
-          $notes = [IO.File]::ReadAllText("$PWD/.github/release-notes.md").Replace('{version}', $version)
-          [IO.File]::WriteAllText("$PWD/notes.md", $notes)
+          $version = [regex]::Match([IO.File]::ReadAllText("$PWD/package.blood"), 'version: "([^"]+)"').Groups[1].Value
           $files = (Get-ChildItem build/Bkey-*).FullName
           $pre = if ($version -match '-') { '--prerelease' }
-          gh release create $env:GITHUB_REF_NAME @files --title "Bkey $version" --notes-file notes.md $pre
+          # One release that is replaced each time, so the download link never changes.
+          if (gh release list --json tagName --jq '.[].tagName' | Where-Object { $_ -eq 'latest' }) { gh release delete latest --yes }
+          gh release create latest @files --verify-tag --title "Bkey $version" --notes-file .github/release-notes.md $pre
           if ($LASTEXITCODE) { throw 'release failed' }

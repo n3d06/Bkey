@@ -8,11 +8,9 @@ priv const NIM_DELETE: u32 = 2
 /// Silent if Windows lacks the sound files.
 priv fn play_switch(on: bool) needs { Win } {
     if read_setting("Sound", 1) == 0 { return }
-    let dir: Vec<u16> = Vec.filled(300, 0)
-    let n = Win.get_system_directory(mut dir, 260).to_u64()
     let file = if on { "Speech On.wav" } else { "Speech Off.wav" }
     // From a file, in the background, no default sound.
-    let _ = Win.play_sound(wide("${std.sys.utf16_slice_to_utf8(dir[0..n]) ?? ""}\\..\\Media\\$file"), 0, 0x2_0003)
+    let _ = Win.play_sound(wide("${system_dir()}\\..\\Media\\$file"), 0, 0x2_0003)
 }
 
 /// Waits for Explorer, and keys still arrive meanwhile: never call it while the App is taken out of its box.

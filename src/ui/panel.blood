@@ -179,7 +179,7 @@ priv fn option_bit(id: i32) -> u32 {
     match id { ID_OLD_TONE => OPT_OLD_TONE, ID_LONE_W => OPT_LONE_W, ID_GAMES_SWITCH => OPT_GAMES, ID_AUTOSTART => OPT_AUTOSTART, ID_SOUND => OPT_SOUND, _ => 0 }
 }
 
-priv fn saved_options() -> u32 needs { Win } {
+priv fn saved_options() -> u32 needs { Win, std.sys.Fs } {
     (read_options() & OPT_SHOWN) | if starts_with_windows() { OPT_AUTOSTART } else { 0 } | if read_setting("Sound", 1) != 0 { OPT_SOUND } else { 0 }
 }
 
@@ -291,7 +291,7 @@ priv fn show_page(w: u64) needs { Win } {
 
 priv fn at(x: i32, y: i32, w: i32, h: i32, dpi: i32) -> Rect { rect(px(x, dpi), px(y, dpi), px(w, dpi), px(h, dpi)) }
 
-priv fn card(x: i32, y: i32, w: i32, h: i32, dpi: i32, dc: u64) needs { Win } { draw_box(dc, at(x, y, w, h, dpi), px(10, dpi), CARD, LINE, PAPER) }
+priv fn card(x: i32, y: i32, w: i32, h: i32, dpi: i32, dc: u64) needs { Win } { draw_box(dc, at(x, y, w, h, dpi), px(6, dpi), CARD, LINE, PAPER) }
 
 /// The list on screen, 0 when the page has none.
 priv fn list_on(v: View) -> i32 {
@@ -438,7 +438,7 @@ priv fn paint_item(w: u64, d: DrawItem) needs { Win } {
         let picked = d.state & ODS_PRESSED != 0
         let (text, split) = if id == ID_GAMES { (30i32, 210i32) } else { (10i32, 104i32) }
         let back = if picked && id != ID_GAMES { PICKED } else if d.state & ODS_FOCUS != 0 && d.state & ODS_NOFOCUSRECT == 0 { HOVER } else { CARD }
-        draw_box(dc, r, px(6, dpi), back, back, CARD)
+        draw_box(dc, r, px(4, dpi), back, back, CARD)
         if id == ID_GAMES { draw_tick(w, dc, r, picked, dpi) }
         let middle = if id == ID_APPS { r.right } else { r.left + px(split, dpi) }
         draw_text(dc, cells.0, Rect { left: r.left + px(text, dpi), right: middle - px(8, dpi), ..r }, font, INK, 0)
@@ -458,20 +458,20 @@ priv fn paint_item(w: u64, d: DrawItem) needs { Win } {
         return
     } else if id == ID_TOGGLE_KEY || id == ID_RESTORE_KEY {
         let active = d.state & ODS_FOCUS != 0
-        draw_box(dc, r, px(6, dpi), if hot || active { HOVER } else { CARD }, LINE, CARD)
+        draw_box(dc, r, px(4, dpi), if hot || active { HOVER } else { CARD }, LINE, CARD)
         let key = key_name(picked_hotkey(w, id) & 0xFFFF)
         let text = if !key.is_empty() { key.clone() } else if active { "Nhấn phím" } else { "Phím" }
         draw_text(dc, text, r, font, if key.is_empty() { MUTED } else { INK }, DT_CENTER)
         return
     } else if id >= ID_HOTKEYS {
         let back = if hot { HOVER } else { CARD }
-        draw_box(dc, r, px(6, dpi), back, back, CARD)
+        draw_box(dc, r, px(4, dpi), back, back, CARD)
         draw_tick(w, dc, r, picked_hotkey(w, row_of(id)) >> 16 & mod_of(id % 10) != 0, dpi)
         draw_text(dc, control_text(id), Rect { left: r.left + px(22, dpi), ..r }, font, INK, 0)
     } else if id >= ID_NAV {
         let picked = id - ID_NAV == view(w).page
         let back = if picked { SIDE_PICKED } else if hot { mix(shade(SIDE), shade(SIDE_PICKED), 0.45) } else { SIDE }
-        draw_box(dc, r, px(8, dpi), back, back, SIDE)
+        draw_box(dc, r, px(4, dpi), back, back, SIDE)
         draw_text(dc, control_text(id), Rect { left: r.left + px(12, dpi), ..r }, font, if picked { ON_RED } else { SIDE_TEXT }, 0)
     } else if id == IDOK || id == IDCANCEL || (id >= ID_ADD_MACRO && id <= ID_PICK_APP) {
         let pressed = d.state & ODS_PRESSED != 0
@@ -484,7 +484,7 @@ priv fn paint_item(w: u64, d: DrawItem) needs { Win } {
         } else {
             CARD
         }
-        draw_box(dc, r, px(8, dpi), inside, if id == IDOK { inside } else { LINE }, PAPER)
+        draw_box(dc, r, px(4, dpi), inside, if id == IDOK { inside } else { LINE }, PAPER)
         let name = if id == ID_ADD_MACRO && macro_row(w, get_text(w, ID_KEY)) >= 0 { "Sửa" } else { control_text(id) }
         draw_text(dc, name, r, font, if id == IDOK { ON_RED } else { INK }, DT_CENTER)
     } else {
@@ -539,6 +539,7 @@ pub fn open_panel() needs { Win, Procs, std.sys.Env, std.sys.Fs } {
     let w = Win.create_window(WS_EX_COMPOSITED, wide(DIALOG_CLASS), wide(PANEL_TITLE), PANEL_STYLE, p.x, p.y, 0, 0, 0, 0, module, 0)
     if w == 0 { return }
     dress_window(w)
+    let _ = Win.allow_message(w, WM_SETTINGCHANGE, 1, 0)
     for c in CONTROLS {
         let _ = Win.create_window(0, wide(c.class), wide(c.text), c.style, 0, 0, 0, 0, w, c.id.to_u64(), module, 0)
     }
@@ -968,9 +969,7 @@ priv fn c_text(s: str) -> u64 needs { Win } {
 
 /// Blood's manifest does not ask for the themed controls, so borrow the one inside shell32.
 pub fn use_modern_controls() needs { Win } {
-    let dir: Vec<u16> = Vec.filled(300, 0)
-    let n = Win.get_system_directory(mut dir, 260).to_u64()
-    let path = std.sys.utf16_slice_to_utf8(dir[0..n]) ?? ""
+    let path = system_dir()
     let source = c_text("$path\\shell32.dll")
     let folder = c_text(path)
     let context = Win.create_act_ctx(ActCtx { size: 56, flags: 0xC, source, arch: 0, lang: 0, pad: 0, folder, resource: 124, app: 0, module: 0 })

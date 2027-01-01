@@ -17,7 +17,7 @@ $runtime = Get-ChildItem "$env:ProgramFiles\Microsoft Visual Studio\*\*\VC\Redis
     Sort-Object { $_.VersionInfo.FileVersionRaw } | Select-Object -Last 1
 if (-not $runtime) { throw 'vcruntime140.dll not found: install Visual Studio Build Tools (C++)' }
 Copy-Item $runtime.FullName build\vcruntime140.dll -Force
-Compress-Archive build\Bkey.exe, build\vcruntime140.dll "build\Bkey-$version-portable.zip" -Force
+Compress-Archive build\Bkey.exe, build\vcruntime140.dll build\Bkey-portable.zip -Force
 
 $iscc = "${env:ProgramFiles(x86)}", $env:ProgramFiles, "$env:LOCALAPPDATA\Programs" |
     ForEach-Object { "$_\Inno Setup 6\ISCC.exe" } | Where-Object { Test-Path $_ } | Select-Object -First 1

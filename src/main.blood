@@ -112,22 +112,24 @@ pub fn window_proc(w: u64, msg: u32, wp: u64, lp: i64) -> i64 {
 
 pub fn main() -> u8 {
     provide { Win, Procs, std.sys.SystemEnv, std.sys.SystemFs } {
+        let running = find_self()
+        if running != 0 {
+            let _ = Win.allow_foreground(0xFFFF_FFFF)
+            let _ = Win.post_message(running, WM_OPEN, 0, 0)
+            return 0
+        }
+        if restart_as_admin() { return 0 }
         // Two input methods must not run together.
         let mutex = Win.create_mutex(0, 0, wide("Local\\gotiengviet"))
         if mutex == 0 || Win.get_last_error() == ERROR_ALREADY_EXISTS {
-            let running = find_self()
-            if running != 0 {
-                let _ = Win.allow_foreground(0xFFFF_FFFF)
-                let _ = Win.post_message(running, WM_OPEN, 0, 0)
-                return 0
-            }
             tell(0, "Chưa mở được Bkey", "Một bộ gõ tiếng Việt khác đang chạy. Hãy thoát bộ gõ đó trước.")
             return 4
         }
         // Windows remember the controls version active when they were created, so this goes first.
         use_modern_controls()
         let w = Win.create_window(0, wide("Static"), wide(TITLE), 0, 0, 0, 0, 0, 0, 0, Win.get_module_handle(0), 0)
-        let app = App { engine: Engine.new(Style {}), window: w, taskbar_created: Win.register_message(wide("TaskbarCreated")) }
+        let taskbar = Win.register_message(wide("TaskbarCreated"))
+        let app = App { engine: Engine.new(Style {}), window: w, taskbar_created: taskbar }
         app.retarget()
         if w == 0 || (app.hook == 0 && !app.excluded) {
             tell(0, "Chưa mở được Bkey", "Không cài được hook bàn phím.")
@@ -137,6 +139,10 @@ pub fn main() -> u8 {
         let raw = std.hot.box_new<App>(move app)
         let _ = Win.set_window_long_ptr(w, GWLP_USERDATA, raw.to_i64())
         let _ = Win.set_window_long_ptr(w, GWLP_WNDPROC, Procs.window().raw().to_i64())
+        // Otherwise Windows drops these from apps without admin rights, Explorer included.
+        for m in [WM_OPEN, WM_TRAY, WM_SETTINGCHANGE, taskbar] { let _ = Win.allow_message(w, m, 1, 0) }
+        // The installer, and older versions, only know the Run key.
+        if token_kind() == TOKEN_FULL && in_run_key() { let _ = start_with_windows(true) }
         show_icon(w, true, excluded, NIM_ADD)
         let _ = Win.set_event_hook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, 0, Procs.foreground(), 0, 0, 0)
         let _ = Win.set_thread_priority(Win.get_current_thread(), 2)

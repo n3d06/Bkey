@@ -1,6 +1,6 @@
 Package {
     name: "bkey"
-    version: "0.2.0-beta.3"
+    version: "0.2.0-beta.4"
     entry: "bkey.main"
     windows: Windows {
         icon: "assets/bkey.ico"
@@ -12,7 +12,7 @@ Package {
     ffi: Ffi {
         symbols: [
             "ActivateActCtx", "AdjustWindowRectExForDpi", "AllowSetForegroundWindow", "BitBlt",
-            "CallNextHookEx", "CloseHandle", "CloseThemeData", "CreateActCtxW", "CreateCompatibleBitmap",
+            "CallNextHookEx", "ChangeWindowMessageFilterEx", "CloseHandle", "CloseThemeData", "CreateActCtxW", "CreateCompatibleBitmap",
             "CreateCompatibleDC", "CreateFontW", "CreateIcon", "CreateMutexW", "CreateWindowExW",
             "DefDlgProcW", "DefWindowProcW", "DeleteDC", "DeleteObject", "DestroyIcon", "DestroyWindow", "IsWindow",
             "DispatchMessageW", "DrawIconEx", "DrawTextW", "DrawThemeBackground", "DwmSetWindowAttribute", "EnableWindow",
@@ -20,7 +20,7 @@ Package {
             "GetClientRect", "GetCurrentThread", "GetCursorPos", "GetDC", "GetDlgCtrlID", "GetDlgItem",
             "GetDpiForWindow", "GetFocus", "GetForegroundWindow", "GetKeyState", "GetLastError",
             "GetMessageW", "GetModuleFileNameW", "GetModuleHandleW", "GetMonitorInfoW", "GetOpenFileNameW",
-            "GetPixel", "GetStockObject", "GetSystemDirectoryW", "GetSystemMetrics", "GetThemePartSize",
+            "GetPixel", "GetStockObject", "GetSystemDirectoryW", "GetSystemMetrics", "GetThemePartSize", "GetTokenInformation",
             "GetWindowLongPtrW", "GetWindowRect", "GetWindowTextLengthW", "GetWindowTextW",
             "GetWindowThreadProcessId", "gtv_foreground_proc", "gtv_keyboard_proc", "gtv_panel_proc",
             "gtv_popup_proc", "gtv_window_proc", "IsDialogMessageW", "KillTimer", "LoadIconW", "LoadImageW", "LoadLibraryW",
@@ -31,7 +31,7 @@ Package {
             "SendMessageW", "SetBkColor", "SetBkMode", "SetCapture", "SetDCBrushColor", "SetDIBitsToDevice", "SetFocus",
             "SetForegroundWindow", "SetPixelV", "SetTextColor", "SetThreadPriority", "SetTimer",
             "SetViewportOrgEx", "SetWindowLongPtrW", "SetWindowPos", "SetWindowsHookExW", "SetWindowTextW",
-            "SetWinEventHook", "Shell_NotifyIconW", "ShowWindow", "UnhookWindowsHookEx", "WindowFromPoint",
+            "SetWinEventHook", "Shell_NotifyIconW", "ShellExecuteW", "ShowWindow", "UnhookWindowsHookEx", "WindowFromPoint",
         ]
         windows: Link {
             libs: ["user32", "shell32", "advapi32", "gdi32", "uxtheme", "comdlg32", "dwmapi", "winmm"]

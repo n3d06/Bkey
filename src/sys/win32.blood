@@ -64,6 +64,7 @@ pub extern service Procs {
 pub extern service Win {
     fn activate_act_ctx(context: u64, mut cookie: u64) -> i32 = "ActivateActCtx"
     fn adjust_window_rect(mut r: Rect, style: u32, menu: i32, ex: u32, dpi: u32) -> i32 = "AdjustWindowRectExForDpi"
+    fn allow_message(w: u64, msg: u32, action: u32, info: u64) -> i32 = "ChangeWindowMessageFilterEx"
     fn allow_foreground(pid: u32) -> i32 = "AllowSetForegroundWindow"
     fn call_next_hook(hook: u64, code: i32, wp: u64, lp: i64) -> i64 = "CallNextHookEx"
     fn close_handle(h: u64) -> i32 = "CloseHandle"
@@ -113,6 +114,7 @@ pub extern service Win {
     fn get_stock_object(i: i32) -> u64 = "GetStockObject"
     fn get_system_directory(@ptr mut path: [u16], size: u32) -> u32 = "GetSystemDirectoryW"
     fn get_system_metrics(index: i32) -> i32 = "GetSystemMetrics"
+    fn get_token_info(token: u64, kind: i32, mut value: u32, size: u32, mut needed: u32) -> i32 = "GetTokenInformation"
     fn get_window_long_ptr(w: u64, index: i32) -> i64 = "GetWindowLongPtrW"
     fn get_window_pid(w: u64, mut pid: u32) -> u32 = "GetWindowThreadProcessId"
     fn get_window_rect(w: u64, mut r: Rect) -> i32 = "GetWindowRect"
@@ -171,10 +173,17 @@ pub extern service Win {
     fn set_window_long_ptr(w: u64, index: i32, value: i64) -> i64 = "SetWindowLongPtrW"
     fn set_window_pos(w: u64, after: u64, x: i32, y: i32, cx: i32, cy: i32, flags: u32) -> i32 = "SetWindowPos"
     fn set_window_text(w: u64, @ptr text: [u16]) -> i32 = "SetWindowTextW"
+    fn shell_execute(w: u64, @ptr verb: [u16], @ptr file: [u16], @ptr args: [u16], folder: u64, show: i32) -> u64 = "ShellExecuteW"
     fn show_window(w: u64, show: i32) -> i32 = "ShowWindow"
     fn theme_part_size(theme: u64, dc: u64, part: i32, state: i32, r: u64, kind: i32, mut size: Size) -> i32 = "GetThemePartSize"
     fn unhook(hook: u64) -> i32 = "UnhookWindowsHookEx"
     fn window_from_point(move p: Point) -> u64 = "WindowFromPoint"
+}
+
+priv fn system_dir() -> str needs { Win } {
+    let dir: Vec<u16> = Vec.filled(300, 0)
+    let n = Win.get_system_directory(mut dir, 260).to_u64()
+    std.sys.utf16_slice_to_utf8(dir[0..n]) ?? ""
 }
 
 pub fn wide(s: str) -> Vec<u16> { std.sys.utf8_to_utf16_nul(s) }

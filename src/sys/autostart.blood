@@ -1,7 +1,11 @@
+/// Running as admin, to type in admin apps too, and starting with Windows.
 namespace bkey
 
 priv const RUN_KEY: str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run"
 priv const RUN_NAME: str = "Bkey"
+/// Token kinds of an admin user: with the rights, and without them yet.
+priv const TOKEN_FULL: u32 = 2
+priv const TOKEN_LIMITED: u32 = 3
 
 priv fn own_path() -> str needs { Win } {
     let path: Vec<u16> = Vec.filled(1024, 0)
@@ -9,16 +13,76 @@ priv fn own_path() -> str needs { Win } {
     std.sys.utf16_slice_to_utf8(path[0..len.to_u64()]) ?? ""
 }
 
-/// False after the exe moves, so turning it on again fixes the path.
-priv fn starts_with_windows() -> bool needs { Win } {
+/// Neither of the two for a standard user, or when UAC is off.
+priv fn token_kind() -> u32 needs { Win } {
+    let (kind, size): (u32, u32) = (0, 0)
+    // -4 stands for the token of this process.
+    let _ = Win.get_token_info(0xFFFF_FFFF_FFFF_FFFC, 18, mut kind, 4, mut size)
+    kind
+}
+
+/// Starts again as admin. False when that is not possible or the user said no; typing still works in normal apps.
+priv fn restart_as_admin() -> bool needs { Win } {
+    token_kind() == TOKEN_LIMITED && Win.shell_execute(0, wide("runas"), wide(own_path()), wide(""), 0, 1) > 32
+}
+
+priv fn run_tasks_tool(args: str) -> bool needs { Win } {
+    Win.shell_execute(0, wide("open"), wide("${system_dir()}\\schtasks.exe"), wide(args), 0, 0) > 32
+}
+
+pub fn task_xml(exe: str) -> str {
+    let path = exe.replace("&", "&amp;")
+    // By default Windows stops a task after three days and on battery.
+    "<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\"><Triggers><LogonTrigger/></Triggers><Principals><Principal id=\"Author\"><LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal></Principals><Settings><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><ExecutionTimeLimit>PT0S</ExecutionTimeLimit><Priority>5</Priority></Settings><Actions Context=\"Author\"><Exec><Command>$path</Command></Exec></Actions></Task>"
+}
+
+/// UTF-16 with its mark, the only Unicode schtasks reads.
+priv fn utf16_bytes(s: str) -> Vec<u8> {
+    let out: Vec<u8> = [0xFF, 0xFE]
+    for u in std.utf16.utf8_to_utf16(s) {
+        out.push((u & 0xFF).to_u8())
+        out.push((u >> 8).to_u8())
+    }
+    out
+}
+
+priv fn utf16_text(bytes: [u8]) -> str {
+    let units: Vec<u16> = []
+    for i in 1..bytes.len() / 2 { units.push(bytes[i * 2].to_u16() | bytes[i * 2 + 1].to_u16() << 8) }
+    std.sys.utf16_slice_to_utf8(units) ?? ""
+}
+
+priv fn in_run_key() -> bool needs { Win } {
     let value: Vec<u16> = Vec.filled(1100, 0)
     let size: u32 = 2200
     if Win.reg_get_string(HKEY_CURRENT_USER, wide(RUN_KEY), wide(RUN_NAME), RRF_RT_REG_SZ, 0, mut value, mut size) != 0 || size < 2 { return false }
     (std.sys.utf16_slice_to_utf8(value[0..size.to_u64() / 2 - 1]) ?? "") == "\"${own_path()}\""
 }
 
-priv fn start_with_windows(on: bool) -> bool needs { Win } {
-    if !on { return Win.reg_delete(HKEY_CURRENT_USER, wide(RUN_KEY), wide(RUN_NAME)) == 0 }
-    let value = wide("\"${own_path()}\"")
-    Win.reg_set_string(HKEY_CURRENT_USER, wide(RUN_KEY), wide(RUN_NAME), 1, value, value.len().to_u32() * 2) == 0
+/// False after the exe moves, so turning it on again fixes the path.
+priv fn starts_with_windows() -> bool needs { Win, std.sys.Fs } {
+    if in_run_key() { return true }
+    let task: Option<Vec<u8>> = try std.sys.Fs.read("${system_dir()}\\Tasks\\$RUN_NAME")
+    let .Some(bytes) = task else { return false }
+    utf16_text(bytes).contains("<Command>${own_path().replace("&", "&amp;")}</Command>")
+}
+
+/// An admin app in the Run key would ask for permission at every sign-in; a task does not.
+priv fn start_with_windows(on: bool) -> bool needs { Win, std.sys.Fs } {
+    let exe = own_path()
+    if token_kind() != TOKEN_FULL {
+        if !on { return Win.reg_delete(HKEY_CURRENT_USER, wide(RUN_KEY), wide(RUN_NAME)) == 0 }
+        let value = wide("\"$exe\"")
+        return Win.reg_set_string(HKEY_CURRENT_USER, wide(RUN_KEY), wide(RUN_NAME), 1, value, value.len().to_u32() * 2) == 0
+    }
+    let _ = Win.reg_delete(HKEY_CURRENT_USER, wide(RUN_KEY), wide(RUN_NAME))
+    if !on { return run_tasks_tool("/delete /tn $RUN_NAME /f") }
+    // Beside the exe, where an installed copy needs admin rights to write.
+    let file = "$exe.xml"
+    try {
+        std.sys.Fs.write(file, utf16_bytes(task_xml(exe)))?
+    } catch {
+        std.sys.IoError { .. } => { return false }
+    }
+    run_tasks_tool("/create /tn $RUN_NAME /xml \"$file\" /f")
 }
