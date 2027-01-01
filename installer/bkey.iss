@@ -1,6 +1,6 @@
 ﻿#define AppName "Bkey"
 #define AppExe "Bkey.exe"
-; Shared with gotiengviet, the Rust build that Bkey replaces.
+; Folder and registry key of the user data.
 #define DataName "gotiengviet"
 
 [Setup]
@@ -9,8 +9,8 @@ AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
 AppPublisher=n3d06
-AppPublisherURL=https://github.com/n3d06/gtv
-AppSupportURL=https://github.com/n3d06/gtv/issues
+AppPublisherURL=https://github.com/n3d06/Bkey
+AppSupportURL=https://github.com/n3d06/Bkey/issues
 DefaultDirName={autopf}\{#AppName}
 DisableProgramGroupPage=yes
 DisableDirPage=yes

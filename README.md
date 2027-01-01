@@ -2,13 +2,11 @@
 
 Bộ gõ tiếng Việt gọn nhẹ cho Windows 10/11 (64-bit): gõ Telex, ra Unicode. Viết bằng [Blood](https://github.com/anomalyco/blood).
 
-Đang ở giai đoạn beta. Gặp lỗi thì báo ở [Issues](https://github.com/n3d06/gtv/issues).
-
-Bkey thay cho **gotiengviet**, bản viết bằng Rust trước đây. Cần VNI, VIQR, bảng mã cũ hoặc công cụ chuyển mã thì dùng tiếp [gotiengviet 0.1.0-beta.13](https://github.com/n3d06/gtv/releases/tag/v0.1.0-beta.13).
+Đang ở giai đoạn beta. Gặp lỗi thì báo ở [Issues](https://github.com/n3d06/Bkey/issues).
 
 ## Cài đặt
 
-Tải ở [trang phát hành](https://github.com/n3d06/gtv/releases):
+Tải ở [trang phát hành](https://github.com/n3d06/Bkey/releases):
 
 - `Bkey-...-setup.exe`: bản cài, cho riêng bạn, không cần quyền admin.
 - `Bkey-...-portable.zip`: giải nén rồi chạy `Bkey.exe`. Giữ `vcruntime140.dll` nằm cạnh nó.
@@ -40,7 +38,7 @@ Hai phím này đổi hoặc tắt được trong trang **Tổng quan**.
 
 **App có gửi gì ra ngoài không?** Không. App không ghi phím bấm ra file và không kết nối mạng, nên cũng không tự cập nhật.
 
-**Dữ liệu lưu ở đâu?** Cài đặt ở registry `HKCU\Software\gotiengviet`, danh sách gõ tắt và loại trừ ở `%APPDATA%\gotiengviet`, cùng chỗ với gotiengviet cũ.
+**Dữ liệu lưu ở đâu?** Cài đặt ở registry `HKCU\Software\gotiengviet`, danh sách gõ tắt và loại trừ ở `%APPDATA%\gotiengviet`.
 
 ## Tự build
 

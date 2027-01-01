@@ -40,13 +40,13 @@ src/
 
 Test của `x.blood` nằm cạnh nó, tên `x_tests.blood`. Mọi file dùng chung `namespace bkey`. Gọi thêm hàm Win32 thì khai báo trong `win32.blood` và thêm tên vào `package.blood`.
 
-Phím bật tắt và phím phục hồi từ chọn được trong bảng điều khiển, mặc định Ctrl+Shift và Shift+Alt, lưu chung chỗ với gotiengviet cũ.
+Phím bật tắt và phím phục hồi từ chọn được trong bảng điều khiển, mặc định Ctrl+Shift và Shift+Alt.
 
 Để game không bị kẹt phím, `input/engine.blood` không được chặn phím nhả, không được thay phím đang giữ, và không giữ phím thật lại để phát sau. `input/engine_tests.blood` kiểm tra việc này.
 
 ## Danh sách
 
-Nằm trong `%APPDATA%\gotiengviet`, dùng chung với gotiengviet cũ, đọc lại mỗi khi đổi cửa sổ.
+Nằm trong `%APPDATA%\gotiengviet`, đọc lại mỗi khi đổi cửa sổ.
 
 - `macro.txt`: mỗi dòng `vn - Việt Nam`. Chữ tắt chỉ gồm chữ cái. `⏎` là xuống dòng. Biến như `%dd/MM%` chưa được tính.
 - Bảng điều khiển không hiện các dòng bắt đầu bằng `#` và dòng gõ tắt không đọc được, nhưng vẫn giữ chúng khi lưu.

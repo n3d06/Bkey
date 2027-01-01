@@ -107,7 +107,7 @@ pub fn window_proc(w: u64, msg: u32, wp: u64, lp: i64) -> i64 {
 
 pub fn main() -> u8 {
     provide { Win, Procs, std.sys.SystemEnv, std.sys.SystemFs } {
-        // Same name as the Rust build: two input methods must not run together.
+        // Two input methods must not run together.
         let mutex = Win.create_mutex(0, 0, wide("Local\\gotiengviet"))
         if mutex == 0 || Win.get_last_error() == ERROR_ALREADY_EXISTS {
             let running = find_self()
@@ -116,7 +116,7 @@ pub fn main() -> u8 {
                 let _ = Win.post_message(running, WM_OPEN, 0, 0)
                 return 0
             }
-            tell(0, "Chưa mở được Bkey", "Một bản gõ tiếng Việt khác (gotiengviet) đang chạy. Hãy thoát bản đó trước.")
+            tell(0, "Chưa mở được Bkey", "Một bộ gõ tiếng Việt khác đang chạy. Hãy thoát bộ gõ đó trước.")
             return 4
         }
         // Windows remember the controls version active when they were created, so this goes first.

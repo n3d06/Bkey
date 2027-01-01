@@ -5,7 +5,7 @@ priv const NIM_ADD: u32 = 0
 priv const NIM_MODIFY: u32 = 1
 priv const NIM_DELETE: u32 = 2
 
-/// The same sounds as the Rust build; silent if Windows lacks them.
+/// Silent if Windows lacks the sound files.
 priv fn play_switch(on: bool) needs { Win } {
     if read_setting("Sound", 1) == 0 { return }
     let dir: Vec<u16> = Vec.filled(300, 0)

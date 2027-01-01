@@ -1,4 +1,4 @@
-/// A hotkey is modifiers << 16 | key, as the Rust build stores it. Key 0 means modifiers alone, 0 means off.
+/// A hotkey is modifiers << 16 | key. Key 0 means modifiers alone, 0 means off.
 namespace bkey
 
 pub const HK_CTRL: u32 = 1

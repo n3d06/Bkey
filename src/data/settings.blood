@@ -5,7 +5,7 @@ priv const OPT_LONE_W: u32 = 2
 priv const OPT_GAMES: u32 = 0x20000
 /// Macros, update checks and games on.
 priv const OPT_DEFAULT: u32 = 0x2000C
-/// Settings and lists keep the old name, so they stay shared with the Rust build.
+/// The name differs from the app: renaming it would lose the user's settings and lists.
 priv const APP_KEY: str = "Software\\gotiengviet"
 
 priv fn read_setting(name: str, missing: u32) -> u32 needs { Win } { reg_dword(APP_KEY, name, missing) }
