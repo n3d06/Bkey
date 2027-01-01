@@ -57,6 +57,9 @@ pub struct Word {
     /// Previous word, resumed once `gap` separators are deleted.
     priv prev: Vec<u8> = []
     priv gap: u64 = 0
+    /// Restored: the keys are the text.
+    priv literal: bool = false
+    priv prev_literal: bool = false
     priv lost: bool = false
 }
 
@@ -236,8 +239,8 @@ pub fn compose(keys: [u8], style: Style) -> Vec<u16> {
     out
 }
 
-/// Keys that produce `text`, or None when there are none, as for a literal "as".
-priv fn spell(text: [u16], style: Style) -> Option<Vec<u8>> {
+/// Keys that should produce `text`; a literal "as" comes out as "á".
+priv fn spell(text: [u16]) -> Vec<u8> {
     let keys: Vec<u8> = []
     let tone: u64 = 0
     for u in text {
@@ -264,10 +267,11 @@ priv fn spell(text: [u16], style: Style) -> Option<Vec<u8>> {
         if !found { keys.push(u.to_u8()) }
     }
     if tone > 0 { keys.push(TONE_KEYS.byte(tone)) }
-    if compose(keys, style) == text { .Some(move keys) } else { .None }
+    keys
 }
 
-pub fn Word.text(w: Word) -> Vec<u16> { if w.lost { [] } else { compose(w.keys, w.style) } }
+/// Empty when the word must stay as it is.
+pub fn Word.text(w: Word) -> Vec<u16> { if w.lost || w.literal { [] } else { compose(w.keys, w.style) } }
 
 priv fn diff(old: [u16], new: [u16]) -> Edit {
     let p: u64 = 0
@@ -279,6 +283,7 @@ pub fn Word.reset(mut w: Word) {
     w.keys.clear()
     w.prev.clear()
     w.gap = 0
+    w.literal = false
     w.lost = false
 }
 
@@ -287,6 +292,7 @@ pub fn Word.end(mut w: Word) {
         w.reset()
     } else if !w.keys.is_empty() {
         w.prev = std.mem.replace(mut w.keys, [])
+        w.prev_literal = std.mem.replace(mut w.literal, false)
         w.gap = 1
     } else if w.gap > 0 {
         w.gap += 1
@@ -297,6 +303,10 @@ pub fn Word.end(mut w: Word) {
 pub fn Word.key(mut w: Word, c: u8) -> Option<Edit> {
     if w.lost || w.keys.len() >= MAX_KEYS {
         w.lost = true
+        return .None
+    }
+    if w.literal {
+        w.keys.push(c)
         return .None
     }
     let old = compose(w.keys, w.style)
@@ -312,24 +322,49 @@ pub fn Word.restore(mut w: Word) -> Option<Edit> {
     let new: Vec<u16> = []
     for k in w.keys { new.push(k.to_u16()) }
     if old.is_empty() || old == new { return .None }
-    w.lost = true
+    w.literal = true
     .Some(diff(old, new))
 }
 
-/// The app deletes the character itself; this only updates the word.
-pub fn Word.backspace(mut w: Word) {
-    if w.lost { return }
+/// None means the app deletes the right character itself.
+pub fn Word.backspace(mut w: Word) -> Option<Edit> {
+    if w.lost { return .None }
     if w.keys.is_empty() {
         if w.gap > 0 {
             w.gap -= 1
-            if w.gap == 0 { w.keys = std.mem.replace(mut w.prev, []) }
+            if w.gap == 0 {
+                w.keys = std.mem.replace(mut w.prev, [])
+                w.literal = w.prev_literal
+            }
         }
-        return
+        return .None
     }
-    let text = compose(w.keys, w.style)
-    text.truncate(text.len() - 1)
-    match spell(text, w.style) {
-        .Some(keys) => { w.keys = keys.clone() }
-        .None => { w.lost = true }
+    let n = w.keys.len() - 1
+    if w.literal {
+        w.keys.truncate(n)
+        w.literal = n > 0
+        return .None
     }
+    let old = compose(w.keys, w.style)
+    let text = old.clone()
+    text.truncate(old.len() - 1)
+    let keys = spell(text)
+    let new = compose(keys, w.style)
+    // The tone may have to move back: ue + t puts it on e.
+    if new.len() != text.len() { new = text.clone() }
+    // Taking out one key keeps the others as typed, for restore.
+    for i in 0..n + 1 {
+        let fewer = w.keys[0..n - i].to_vec()
+        for k in w.keys[n - i + 1..n + 1] { fewer.push(k) }
+        if compose(fewer, w.style) == new {
+            w.keys = move fewer
+            return if new == text { .None } else { .Some(diff(old, new)) }
+        }
+    }
+    if compose(keys, w.style) != new {
+        w.lost = true
+        return .None
+    }
+    w.keys = move keys
+    if new == text { .None } else { .Some(diff(old, new)) }
 }

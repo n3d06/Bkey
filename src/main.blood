@@ -30,6 +30,8 @@ pub struct App {
     hook: u64 = 0
     target: u64 = 0
     suggests: bool = false
+    /// The word goes back to its keys once Windows reports every modifier up.
+    restore_due: bool = false
     excluded: bool = false
 }
 
@@ -87,7 +89,10 @@ pub fn window_proc(w: u64, msg: u32, wp: u64, lp: i64) -> i64 {
         if toggle { a.engine.toggle() }
         let was = a.excluded
         if msg == WM_RETARGET { a.retarget() }
-        let restored: Option<Edit> = if msg == WM_RESTORE && mods_down() == 0 { a.engine.restore() } else { .None }
+        let restored: Option<Edit> = if msg == WM_RESTORE || msg == WM_TIMER { a.restore_if_due() } else { .None }
+        // Windows marks the key as up only after the hook returns, which may be later than this message.
+        if msg == WM_RESTORE && a.restore_due { let _ = Win.set_timer(w, 1, 10, 0) }
+        if msg == WM_TIMER && !a.restore_due { let _ = Win.kill_timer(w, 1) }
         let suggests = a.suggests
         let (enabled, excluded, created) = (a.engine.enabled, a.excluded, msg == a.taskbar_created)
         let _ = std.hot.try_box_put<App>(raw, move a)

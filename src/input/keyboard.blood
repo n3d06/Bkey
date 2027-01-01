@@ -41,7 +41,15 @@ priv fn mods_down() -> u32 needs { Win } {
     out
 }
 
-pub fn App.on_key(mut a: App, k: KbdHook) -> Action needs { Win } {
+/// Backspace with Alt down means Undo, so this waits for the modifiers.
+pub fn App.restore_if_due(mut a: App) -> Option<Edit> needs { Win } {
+    if !a.restore_due || mods_down() != 0 { return .None }
+    a.restore_due = false
+    a.engine.restore()
+}
+
+/// The edit to send before acting on the key, and the action.
+pub fn App.on_key(mut a: App, k: KbdHook) -> (Option<Edit>, Action) needs { Win } {
     let up = k.flags & LLKHF_UP != 0
     if !up {
         if Win.get_foreground_window() != a.target {
@@ -51,21 +59,25 @@ pub fn App.on_key(mut a: App, k: KbdHook) -> Action needs { Win } {
         // shortcut: the low bit is lost if another app polls the mouse too, use Raw Input if that matters
         if Win.get_async_key_state(1) & 1 != 0 { a.engine.reset() }
     }
-    a.engine.key(Key { vk: k.vk, up, mods: mods_down(), caps: Win.get_key_state(VK_CAPITAL.to_i32()) & 1 != 0 })
+    // A fast next key must not overtake the restore.
+    let restored = a.restore_if_due()
+    let action = a.engine.key(Key { vk: k.vk, up, mods: mods_down(), caps: Win.get_key_state(VK_CAPITAL.to_i32()) & 1 != 0 })
+    if action == .Restore { a.restore_due = true }
+    (restored, action)
 }
 
 /// True swallows the key.
 priv fn handle_key(k: KbdHook) -> bool needs { Win } {
     let raw = Win.get_window_long_ptr(find_self(), GWLP_USERDATA).to_u64()
     let .Some(a) = std.hot.try_box_take<App>(raw) else { return false }
-    let action = a.on_key(k)
+    let (restored, action) = a.on_key(k)
     // Explorer may answer slowly, so the icon is not updated inside the hook.
     if action is .Hotkey { toggled: true, .. } { let _ = Win.post_message(a.window, WM_REFRESH, 1, 0) }
-    // Backspace with Alt down means Undo, so this waits until the key-up got through.
     if action == .Restore { let _ = Win.post_message(a.window, WM_RESTORE, 0, 0) }
     let suggests = a.suggests
     // SendInput re-enters the hook, so the state goes back first.
     let _ = std.hot.try_box_put<App>(raw, move a)
+    if restored is .Some(e) { let _ = send(e.clone(), suggests) }
     match action {
         .Pass | .Restore => false,
         .Hotkey { swallow, .. } => {

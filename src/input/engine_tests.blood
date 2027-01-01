@@ -155,6 +155,37 @@ test "restore hotkey gives back the keys as typed" {
     }
 }
 
+test "restore works with typing and deleting around it" {
+    // `!` is the restore hotkey.
+    for c in [
+        ("user!s as", "users á"), ("user!<<<<as", "á"), ("user!<<as", "usas"), ("user! <s", "users"), ("user! <<<as", "usas"),
+        ("usert<!", "user"), ("usertt<<!", "user"), ("user<!", "usr"), ("User!", "User"), ("vieetj!", "vieetj"), ("ddepj!", "ddepj"),
+        ("user!!", "user"), ("xin!s", "xín"), ("!as", "á"), ("as !", "á "),
+    ] {
+        let d = Desk.new()
+        for i in 0..c.0.len() {
+            if c.0.byte(i) != '!' {
+                d.type_text(c.0[i..i + 1])
+                continue
+            }
+            for vk in [0xA0u32, 0xA4] { let _ = d.press(vk) }
+            for vk in [0xA4u32, 0xA0] { let _ = d.release(vk) }
+        }
+        std.test.assert_eq(c.0, std.sys.utf16_slice_to_utf8(d.field) ?? "", c.1)
+    }
+}
+
+test "holding backspace is never replaced" {
+    let d = Desk.new()
+    d.type_text("usert")
+    assert d.press(VK_BACK) is .Replace { .. }
+    for _ in 0..5u64 { assert d.press(VK_BACK) == .Pass }
+    d.type_text("usert")
+    d.e.held[VK_BACK.to_u64()] = true
+    assert d.press(VK_BACK) == .Pass
+    assert d.release(VK_BACK) == .Pass
+}
+
 test "hotkeys with a key" {
     let d = Desk.new()
     d.e.toggle_key = 0x1_0020

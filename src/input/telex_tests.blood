@@ -12,7 +12,7 @@ priv fn utf16(s: str) -> Vec<u16> {
 /// `<` is Backspace.
 priv fn type_key(mut w: Word, mut field: Vec<u16>, k: u8) {
     let letter = (k >= 'a' && k <= 'z') || (k >= 'A' && k <= 'Z')
-    let edit: Option<Edit> = if letter { w.key(k) } else { .None }
+    let edit: Option<Edit> = if letter { w.key(k) } else if k == '<' { w.backspace() } else { .None }
     match edit {
         .Some(e) => {
             assert e.backspaces <= field.len()
@@ -24,7 +24,6 @@ priv fn type_key(mut w: Word, mut field: Vec<u16>, k: u8) {
                 field.push(k.to_u16())
                 if !letter { w.end() }
             } else {
-                w.backspace()
                 if !field.is_empty() { field.truncate(field.len() - 1) }
             }
         }
@@ -73,6 +72,7 @@ test "telex" {
         ("cafcf", "cacf"), ("metro", "metro"), ("matrix", "matrix"), ("patrol", "patrol"), ("retro", "retro"),
         ("vieet <j", "việt"), ("as  <<s", "as"), ("as b<<s", "as"), ("tieengs Vieetj<<<<<< <j", "tiện"),
         ("hoa. <<f", "hoà"), ("as <a", "ấ"), ("as < f", "á f"), ("ddi <<<d", "d"), ("bawts <<", "bắ"),
+        ("usert<", "ủe"), ("usert<n", "uẻn"), ("asst<", "as"), ("asst<<s", "á"), ("hoafn<", "hoà"),
     ])
 }
 

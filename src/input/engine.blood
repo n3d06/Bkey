@@ -134,7 +134,10 @@ pub fn Engine.key(mut e: Engine, k: Key) -> Action {
         }
     }
     if k.vk == VK_BACK {
-        e.word.backspace()
+        if e.word.backspace() is .Some(x) {
+            if !repeat { return .Replace(x.clone()) }
+            e.word.reset()
+        }
     } else if is_digit_or_punct(k.vk) {
         e.word.end()
     } else {
