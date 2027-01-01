@@ -306,6 +306,16 @@ pub fn Word.key(mut w: Word, c: u8) -> Option<Edit> {
     if e.backspaces == 0 && e.text.len() == 1 && e.text[0] == c.to_u16() { .None } else { .Some(move e) }
 }
 
+/// Back to the keys as typed; the rest of the word is literal.
+pub fn Word.restore(mut w: Word) -> Option<Edit> {
+    let old = w.text()
+    let new: Vec<u16> = []
+    for k in w.keys { new.push(k.to_u16()) }
+    if old.is_empty() || old == new { return .None }
+    w.lost = true
+    .Some(diff(old, new))
+}
+
 /// The app deletes the character itself; this only updates the word.
 pub fn Word.backspace(mut w: Word) {
     if w.lost { return }

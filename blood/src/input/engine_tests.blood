@@ -1,7 +1,9 @@
 namespace bkey
 
 /// Fake keyboard and app; `down` is what the app believes is held.
-priv struct Desk { e: Engine, field: Vec<u16> = [], down: [bool; 256] = [false; 256], shift: bool = false, ctrl: bool = false, caps: bool = false }
+priv struct Desk { e: Engine, field: Vec<u16> = [], down: [bool; 256] = [false; 256], mods: u32 = 0, caps: bool = false }
+
+priv const TOGGLED: Action = .Hotkey { toggled: true, swallow: false }
 
 priv fn Desk.new() -> Desk { Desk { e: Engine.new(Style {}) } }
 
@@ -12,27 +14,29 @@ priv fn Desk.apply(mut d: Desk, x: Edit) {
 }
 
 priv fn Desk.press(mut d: Desk, vk: u32) -> Action {
-    let a = d.e.key(Key { vk, shift: d.shift, caps: d.caps, ctrl: d.ctrl, command: d.ctrl })
-    if vk == 0xA0 { d.shift = true }
-    if vk == 0xA2 { d.ctrl = true }
+    let a = d.e.key(Key { vk, mods: d.mods, caps: d.caps })
+    d.mods |= mod_bit(vk)
     if a is .Replace(x) {
         d.apply(x)
         return a.clone()
     }
+    if a is .Hotkey { swallow: true, .. } { return a }
     if a is .Expand(x) { d.apply(x) }
     d.down[vk.to_u64()] = true
-    if d.ctrl { return a }
+    if d.mods & ~HK_SHIFT != 0 { return a }
     if vk == VK_BACK && !d.field.is_empty() { d.field.truncate(d.field.len() - 1) }
     if vk == VK_SPACE || (vk >= '0' && vk <= '9') { d.field.push(vk.to_u16()) }
-    if vk >= 'A' && vk <= 'Z' { d.field.push(if d.shift != d.caps { vk.to_u16() } else { vk.to_u16() + 32 }) }
+    if vk >= 'A' && vk <= 'Z' { d.field.push(if (d.mods != 0) != d.caps { vk.to_u16() } else { vk.to_u16() + 32 }) }
     a
 }
 
 priv fn Desk.release(mut d: Desk, vk: u32) -> Action {
-    if vk == 0xA0 { d.shift = false }
-    if vk == 0xA2 { d.ctrl = false }
     d.down[vk.to_u64()] = false
-    d.e.key(Key { vk, up: true, shift: d.shift, caps: d.caps, ctrl: d.ctrl, command: d.ctrl })
+    // Windows still reports a modifier as down while its own key-up is in the hook.
+    let a = d.e.key(Key { vk, up: true, mods: d.mods, caps: d.caps })
+    d.mods &= ~mod_bit(vk)
+    if a == .Restore && d.e.restore() is .Some(x) { d.apply(x) }
+    a
 }
 
 priv fn Desk.type_text(mut d: Desk, s: str) {
@@ -59,7 +63,7 @@ test "holding any game key never leaves it stuck" {
         assert d.press(vk) == .Pass
         for _ in 0..50u64 { assert d.press(vk) == .Pass }
         assert d.down[vk.to_u64()]
-        assert d.release(vk) == .Pass || is_ctrl(vk) || is_shift(vk)
+        assert d.release(vk) == .Pass || mod_bit(vk) != 0
         assert !d.down[vk.to_u64()]
     }
 }
@@ -88,14 +92,14 @@ test "ctrl shift toggles" {
     let d = Desk.new()
     let _ = d.press(0xA2)
     let _ = d.press(0xA0)
-    assert d.release(0xA0) == .Toggled
+    assert d.release(0xA0) == TOGGLED
     assert d.release(0xA2) == .Pass
     assert !d.e.enabled
     d.type_text("as")
     assert d.field == utf16("as")
     let _ = d.press(0xA0)
     let _ = d.press(0xA2)
-    assert d.release(0xA2) == .Toggled
+    assert d.release(0xA2) == TOGGLED
     let _ = d.release(0xA0)
     let _ = d.press(0xA2)
     let _ = d.press(0xA0)
@@ -135,4 +139,49 @@ test "macros" {
     d.e.toggle()
     d.type_text("vn ")
     assert d.field == utf16("Việt Nam Việt Nam VIỆT NAM được vna vn1 Việt Nam vn ")
+}
+
+test "restore hotkey gives back the keys as typed" {
+    for keys in [[0xA0u32, 0xA4], [0xA4, 0xA0]] {
+        let d = Desk.new()
+        d.type_text("user")
+        assert d.field == utf16("ủe")
+        for vk in keys { let _ = d.press(vk) }
+        let _ = d.release(0xA4)
+        assert d.field == utf16("ủe")
+        assert d.release(0xA0) == .Restore
+        d.type_text("s as")
+        assert d.field == utf16("users á")
+    }
+}
+
+test "hotkeys with a key" {
+    let d = Desk.new()
+    d.e.toggle_key = 0x1_0020
+    d.e.restore_key = 0x4_005A
+    d.type_text("good")
+    let _ = d.press(0xA4)
+    assert d.press('Z') == .Hotkey { toggled: false, swallow: true }
+    assert d.release('Z') == .Pass
+    assert d.release(0xA4) == .Restore
+    assert d.field == utf16("good")
+    let _ = d.press(0xA2)
+    assert d.press(VK_SPACE) == .Hotkey { toggled: true, swallow: true }
+    assert d.press(VK_SPACE) == .Hotkey { toggled: false, swallow: true }
+    assert d.release(VK_SPACE) == .Pass
+    assert d.release(0xA2) == .Pass
+    assert !d.e.enabled && !d.down[VK_SPACE.to_u64()]
+}
+
+test "hotkeys can be turned off" {
+    let d = Desk.new()
+    d.e.toggle_key = 0
+    d.e.restore_key = 0
+    for other in [0xA0u32, 0xA4] {
+        let _ = d.press(0xA2)
+        let _ = d.press(other)
+        assert d.release(other) == .Pass
+        assert d.release(0xA2) == .Pass
+    }
+    assert d.e.enabled
 }

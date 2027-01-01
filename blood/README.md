@@ -18,6 +18,7 @@ src/
   main.blood       khởi động, trạng thái chung, đổi cửa sổ
   input/           từ phím đến chữ
     telex.blood      tính chữ từ các phím đã gõ của từ
+    hotkey.blood     phím bật tắt và phím phục hồi từ
     engine.blood     cho phím đi qua, thay bằng chữ, hay bật/tắt
     keyboard.blood   hook bàn phím và gửi chữ
   data/            dữ liệu người dùng
@@ -37,6 +38,8 @@ src/
 ```
 
 Test của `x.blood` nằm cạnh nó, tên `x_tests.blood`. Mọi file dùng chung `namespace bkey`. Gọi thêm hàm Win32 thì khai báo trong `win32.blood` và thêm tên vào `package.blood`.
+
+Phím bật tắt và phím phục hồi từ chọn được trong bảng điều khiển, mặc định Ctrl+Shift và Shift+Alt, lưu chung chỗ với bản Rust.
 
 Để game không bị kẹt phím, `input/engine.blood` không được chặn phím nhả, không được thay phím đang giữ, và không giữ phím thật lại để phát sau. `input/engine_tests.blood` kiểm tra việc này.
 

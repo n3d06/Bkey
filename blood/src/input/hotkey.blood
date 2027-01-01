@@ -1,0 +1,50 @@
+/// A hotkey is modifiers << 16 | key, as the Rust build stores it. Key 0 means modifiers alone, 0 means off.
+namespace bkey
+
+pub const HK_CTRL: u32 = 1
+pub const HK_SHIFT: u32 = 2
+pub const HK_ALT: u32 = 4
+pub const HK_WIN: u32 = 8
+pub const TOGGLE_DEFAULT: u32 = 0x3_0000
+pub const RESTORE_DEFAULT: u32 = 0x6_0000
+
+/// 0 when the key is not a modifier.
+pub fn mod_bit(vk: u32) -> u32 {
+    match vk {
+        0x11 | 0xA2 | 0xA3 => HK_CTRL,
+        0x10 | 0xA0 | 0xA1 => HK_SHIFT,
+        0x12 | 0xA4 | 0xA5 => HK_ALT,
+        0x5B | 0x5C => HK_WIN,
+        _ => 0,
+    }
+}
+
+/// "" for keys that cannot be part of a hotkey.
+pub fn key_name(vk: u32) -> str {
+    if vk == VK_SPACE { return "Space" }
+    if vk == 0xC0 { return "`" }
+    let out = ""
+    if (vk >= '0' && vk <= '9') || (vk >= 'A' && vk <= 'Z') { out.push_byte(vk.to_u8()) }
+    out
+}
+
+/// Two modifiers, or a key with at least Ctrl, Alt or Win, so plain typing never triggers one.
+pub fn is_hotkey(hk: u32) -> bool {
+    let mods = hk >> 16
+    if mods > 15 { return false }
+    if hk & 0xFFFF != 0 { return mods & ~HK_SHIFT != 0 && !key_name(hk & 0xFFFF).is_empty() }
+    mods & (mods - std.num.min(mods, 1)) != 0
+}
+
+/// "Ctrl+Shift"; "" when it is off.
+pub fn hotkey_name(hk: u32) -> str {
+    if !is_hotkey(hk) { return "" }
+    let out = ""
+    for m in [(HK_CTRL, "Ctrl"), (HK_SHIFT, "Shift"), (HK_ALT, "Alt"), (HK_WIN, "Win")] {
+        if hk >> 16 & m.0 == 0 { continue }
+        if !out.is_empty() { out.push("+") }
+        out.push(m.1)
+    }
+    if hk & 0xFFFF != 0 { out.push("+${key_name(hk & 0xFFFF)}") }
+    out
+}

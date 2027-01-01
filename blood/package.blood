@@ -15,17 +15,17 @@ Package {
             "CallNextHookEx", "CloseHandle", "CloseThemeData", "CreateActCtxW", "CreateCompatibleBitmap",
             "CreateCompatibleDC", "CreateFontW", "CreateIcon", "CreateMutexW", "CreateWindowExW",
             "DefDlgProcW", "DefWindowProcW", "DeleteDC", "DeleteObject", "DestroyIcon", "DestroyWindow", "IsWindow",
-            "DispatchMessageW", "DrawTextW", "DrawThemeBackground", "DwmSetWindowAttribute", "EnableWindow",
-            "FillRect", "FindWindowW", "FrameRect", "GetActiveWindow", "GetAsyncKeyState", "GetCapture",
+            "DispatchMessageW", "DrawIconEx", "DrawTextW", "DrawThemeBackground", "DwmSetWindowAttribute", "EnableWindow",
+            "FillRect", "FindWindowW", "GetActiveWindow", "GetAsyncKeyState", "GetCapture",
             "GetClientRect", "GetCurrentThread", "GetCursorPos", "GetDC", "GetDlgCtrlID", "GetDlgItem",
             "GetDpiForWindow", "GetFocus", "GetForegroundWindow", "GetKeyState", "GetLastError",
             "GetMessageW", "GetModuleFileNameW", "GetModuleHandleW", "GetMonitorInfoW", "GetOpenFileNameW",
             "GetPixel", "GetStockObject", "GetSystemDirectoryW", "GetSystemMetrics", "GetThemePartSize",
             "GetWindowLongPtrW", "GetWindowRect", "GetWindowTextLengthW", "GetWindowTextW",
             "GetWindowThreadProcessId", "gtv_foreground_proc", "gtv_keyboard_proc", "gtv_panel_proc",
-            "gtv_popup_proc", "gtv_window_proc", "IsDialogMessageW", "KillTimer", "LoadIconW", "LoadLibraryW",
+            "gtv_popup_proc", "gtv_window_proc", "IsDialogMessageW", "KillTimer", "LoadIconW", "LoadImageW", "LoadLibraryW",
             "LocalAlloc", "LocalFree", "MonitorFromPoint", "OpenProcess", "OpenThemeDataForDpi",
-            "PostMessageW", "PostQuitMessage", "QueryFullProcessImageNameW", "RedrawWindow", "RegCloseKey",
+            "PlaySoundW", "PostMessageW", "PostQuitMessage", "QueryFullProcessImageNameW", "RedrawWindow", "RegCloseKey",
             "RegDeleteKeyValueW", "RegEnumKeyExW", "RegGetValueW", "RegisterWindowMessageW", "RegOpenKeyExW",
             "RegSetKeyValueW", "ReleaseCapture", "ReleaseDC", "RtlMoveMemory", "SelectObject", "SendInput",
             "SendMessageW", "SetBkMode", "SetCapture", "SetDCBrushColor", "SetDIBitsToDevice", "SetFocus",
@@ -34,7 +34,7 @@ Package {
             "SetWinEventHook", "Shell_NotifyIconW", "ShowWindow", "UnhookWindowsHookEx", "WindowFromPoint",
         ]
         windows: Link {
-            libs: ["user32", "shell32", "advapi32", "gdi32", "uxtheme", "comdlg32", "dwmapi"]
+            libs: ["user32", "shell32", "advapi32", "gdi32", "uxtheme", "comdlg32", "dwmapi", "winmm"]
             ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"]
         }
     }

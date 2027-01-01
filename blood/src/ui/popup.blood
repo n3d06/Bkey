@@ -12,16 +12,20 @@ priv const WM_ACTIVATE: u32 = 0x0006
 priv const WS_POPUP: u32 = 0x8200_0000
 /// On top and not in the taskbar.
 priv const WS_EX_MENU: u32 = 0x88
+/// A spare slot in every dialog window; 1 while no menu item is lit.
+priv const DWLP_USER: i32 = 16
 priv const MENU_W: i32 = 236
 priv const MESSAGE_W: i32 = 400
+
+priv fn round_corners(w: u64) needs { Win } {
+    let round: u32 = 2
+    let _ = Win.set_window_attribute(w, 33, mut round, 4)
+}
 
 /// The title holds the text, GWLP_USERDATA the picked id.
 priv fn open_popup(owner: u64, ex: u32, text: str, near: Point) -> u64 needs { Win } {
     let w = Win.create_window(ex, wide(DIALOG_CLASS), wide(text), WS_POPUP, near.x, near.y, 0, 0, owner, 0, Win.get_module_handle(0), 0)
-    let round: u32 = 2
-    let _ = Win.set_window_attribute(w, 33, mut round, 4)
-    let line = colorref(LINE)
-    let _ = Win.set_window_attribute(w, 34, mut line, 4)
+    round_corners(w)
     w
 }
 
@@ -32,6 +36,12 @@ priv fn add_button(w: u64, id: i32, text: str, r: Rect, font: u64) needs { Win }
 
 priv fn ui_font(size: i32, weight: i32, dpi: i32) -> u64 needs { Win } {
     Win.create_font(-px(size, dpi), 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 5, 0, wide("Segoe UI"))
+}
+
+/// Lights the focused menu item, or none.
+priv fn light(w: u64, on: bool) needs { Win } {
+    let _ = Win.set_window_long_ptr(w, DWLP_USER, if on { 0 } else { 1 })
+    let _ = Win.redraw(Win.get_focus(), 0, 0, 1)
 }
 
 /// Runs until something is picked. IDCANCEL for Esc, or a click outside the menu.
@@ -47,6 +57,14 @@ priv fn run_popup(w: u64, owner: u64, font: u64) -> i32 needs { Win, Procs } {
             // Quit belongs to the main loop.
             Win.post_quit_message(0)
             break
+        }
+        if msg.message == WM_KEYDOWN {
+            let _ = Win.kill_timer(w, 1)
+            // Like any menu: the first key only lights an item. Esc still closes.
+            if Win.get_window_long_ptr(w, DWLP_USER) != 0 && msg.wp != 0x1B {
+                light(w, true)
+                continue
+            }
         }
         if Win.is_dialog_message(w, msg) == 0 { let _ = Win.dispatch_message(msg) }
     }
@@ -72,6 +90,7 @@ pub fn show_menu() -> i32 needs { Win, Procs } {
     let x = std.num.max(work.left, std.num.min(p.x, work.right - width))
     let y = if p.y - height >= work.top { p.y - height } else { p.y }
     let _ = Win.set_window_pos(w, 0, x, y, width, height, 0x14)
+    let _ = Win.set_window_long_ptr(w, DWLP_USER, 1)
     run_popup(w, 0, font)
 }
 
@@ -136,7 +155,7 @@ priv fn draw_popup(w: u64, dc: u64) needs { Win } {
 priv fn draw_button(w: u64, d: DrawItem) needs { Win } {
     let dpi = Win.get_dpi_for_window(w).to_i32()
     let (id, r, dc) = (d.id.to_i32(), d.rect, d.dc)
-    let hot = d.state & ODS_FOCUS != 0
+    let hot = d.state & ODS_FOCUS != 0 && Win.get_window_long_ptr(w, DWLP_USER) == 0
     let pressed = d.state & ODS_PRESSED != 0
     let text = get_text(w, id)
     let font = send_to(w, id, WM_GETFONT, 0).to_u64()
@@ -180,7 +199,21 @@ pub fn popup_proc(w: u64, msg: u32, wp: u64, lp: i64) -> i64 {
                 return 1
             }
             WM_SETCURSOR => {
-                if wp != w && Win.get_focus() != wp { let _ = Win.set_focus(wp) }
+                if wp != w {
+                    if Win.get_focus() != wp { let _ = Win.set_focus(wp) }
+                    if Win.get_window_long_ptr(w, DWLP_USER) != 0 { light(w, true) }
+                    // Nothing arrives when the mouse leaves, so look now and then.
+                    let _ = Win.set_timer(w, 1, 50, 0)
+                }
+            }
+            WM_TIMER => {
+                let p = Point { x: 0, y: 0 }
+                let _ = Win.get_cursor_pos(mut p)
+                if Win.window_from_point(p) != Win.get_focus() {
+                    let _ = Win.kill_timer(w, 1)
+                    // A message goes back to its main button, which is what Enter picks.
+                    if Win.get_dlg_item(w, ID_TOGGLE) != 0 { light(w, false) } else { let _ = Win.set_focus(Win.get_dlg_item(w, IDYES)) }
+                }
             }
             WM_ACTIVATE => {
                 let is_menu = Win.get_dlg_item(w, ID_TOGGLE) != 0

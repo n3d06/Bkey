@@ -1,0 +1,8 @@
+namespace bkey
+
+test "hotkeys" {
+    for c in [(0x3_0000u32, "Ctrl+Shift"), (0x6_0000, "Shift+Alt"), (0x1_0020, "Ctrl+Space"), (0x4_005A, "Alt+Z"), (0xF_0000, "Ctrl+Shift+Alt+Win")] {
+        std.test.assert_eq(c.1, hotkey_name(c.0), c.1)
+    }
+    for hk in [0u32, 0x1_0000, 0x8_0000, 0x2_0041, 0x41, 0x1_000D, 0x10_0041] { assert !is_hotkey(hk) }
+}

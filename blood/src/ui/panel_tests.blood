@@ -6,6 +6,21 @@ test "view survives packing" {
     }
 }
 
+test "fields by position" {
+    let v = View { options: 0, page: 1, games_open: false, macros_changed: false, apps_changed: false, top: 0, hot: 0 }
+    assert field_at(v, 205, 83, 96) == ID_KEY && field_at(v, 690, 150, 96) == ID_VALUE
+    assert field_at(v, 313, 90, 96) == 0 && field_at(v, 650, 400, 96) == 0
+    assert field_at(View { page: 2, ..v }, 400, 190, 96) == ID_APP
+    assert field_at(View { page: 2, games_open: true, ..v }, 400, 190, 96) == 0 && field_at(View { page: 0, ..v }, 400, 190, 96) == 0
+}
+
+test "blood stain" {
+    assert stain(60.0, 21.0, 120.0) < -5.0
+    assert stain(8.0 + 120.0 * 0.58, 46.0, 120.0) < 0.0
+    assert stain(60.0, 50.0, 120.0) > 0.0 && stain(165.0, 45.0, 120.0) > 0.0
+    for x in 0i32..170 { assert stain(x.to_f64(), 52.0, 120.0) > 0.0 && stain(x.to_f64(), 0.0, 120.0) > 0.0 }
+}
+
 test "round box" {
     let p = round_box(20, 10, 4.0, 0x112233, 0xFF0000, 0xFFFFFF)
     assert p.len() == 200

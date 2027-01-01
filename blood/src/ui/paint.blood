@@ -6,6 +6,8 @@ priv const SIDE_PICKED: u32 = 0x8A0F22
 priv const SIDE_TEXT: u32 = 0xFFE3DD
 priv const ACCENT: u32 = 0xC81B35
 priv const ACCENT_DOWN: u32 = 0x9E1429
+priv const BLOOD: u32 = 0xB8102A
+priv const BLOOD_RIM: u32 = 0x7A0A1A
 priv const PAPER: u32 = 0xFBF7F4
 priv const CARD: u32 = 0xFFFFFF
 priv const LINE: u32 = 0xE8DCD6
@@ -64,12 +66,15 @@ pub fn round_box(w: i32, h: i32, radius: f64, inside: u32, border: u32, behind: 
     out
 }
 
+priv fn draw_pixels(dc: u64, x: i32, y: i32, w: i32, h: i32, pixels: Vec<u32>) needs { Win } {
+    let info = BitmapInfo { size: 40, width: w, height: -h, planes: 1, bits: 32, compression: 0, image: 0, xppm: 0, yppm: 0, used: 0, important: 0 }
+    let _ = Win.set_dib_bits(dc, x, y, w.to_u32(), h.to_u32(), 0, 0, 0, h.to_u32(), pixels, info, 0)
+}
+
 priv fn draw_box(dc: u64, r: Rect, radius: i32, inside: u32, border: u32, behind: u32) needs { Win } {
     let (w, h) = (r.right - r.left, r.bottom - r.top)
     if w <= 0 || h <= 0 { return }
-    let info = BitmapInfo { size: 40, width: w, height: -h, planes: 1, bits: 32, compression: 0, image: 0, xppm: 0, yppm: 0, used: 0, important: 0 }
-    let pixels = round_box(w, h, radius.to_f64(), inside, border, behind)
-    let _ = Win.set_dib_bits(dc, r.left, r.top, w.to_u32(), h.to_u32(), 0, 0, 0, h.to_u32(), pixels, info, 0)
+    draw_pixels(dc, r.left, r.top, w, h, round_box(w, h, radius.to_f64(), inside, border, behind))
 }
 
 @derive(Copy)
@@ -98,6 +103,61 @@ priv fn draw_text(dc: u64, s: str, r: Rect, font: u64, color: u32, align: u32) n
     let _ = Win.set_text_color(dc, colorref(color))
     let box = r
     let _ = Win.draw_text(dc, wide(s), -1, mut box, DT_LINE | align)
+}
+
+/// Joins two shapes the way liquid does, with a soft neck between them.
+priv fn merge(a: f64, b: f64, soft: f64) -> f64 {
+    let h = clamp01(1.0 - std.f64.abs(a - b) / soft)
+    (if a < b { a } else { b }) - h * h * soft / 4.0
+}
+
+priv fn length(x: f64, y: f64) -> f64 { std.f64.sqrt(x * x + y * y) }
+
+/// Distance from a point to the edge of a blood stain, negative inside. The smear is `w` wide, from (8, 4) down to 38;
+/// drips run below it.
+pub fn stain(x: f64, y: f64, w: f64) -> f64 {
+    let wave = std.f64.sin(x * 0.19) * 1.1 + std.f64.sin(x * 0.43 + 1.3) * 0.7
+    let dx = std.f64.abs(x - 8.0 - w / 2.0) - w / 2.0 + 12.0
+    let dy = std.f64.abs(y - 21.0) - 17.0 + 12.0
+    let corner = length(std.f64.max(dx, 0.0), std.f64.max(dy, 0.0))
+    let d = (if dx > 0.0 || dy > 0.0 { corner } else if dx > dy { dx } else { dy }) - 12.0 + wave
+    // Place along the smear, length, thickness.
+    let drips: [(f64, f64, f64); 5] = [(0.12, 8.0, 1.9), (0.31, 4.0, 1.5), (0.58, 11.0, 2.1), (0.66, 5.0, 1.4), (0.89, 7.0, 1.7)]
+    for p in drips {
+        let at = 8.0 + w * p.0
+        let end = 37.0 + p.1
+        d = merge(d, distance(x, y, (at, 32.0), (at, end)) - p.2, 5.0)
+        d = merge(d, length(x - at, y - end) - p.2 - 0.7, 2.0)
+    }
+    d
+}
+
+/// Capitals on a blood stain as wide as the text.
+priv fn draw_stain(dc: u64, r: Rect, s: str, dpi: i32) needs { Win } {
+    let text = std.text.upper(s)
+    let font = Win.create_font(-px(20, dpi), 0, 0, 0, 700, 0, 0, 0, 1, 0, 0, 4, 0, wide("Segoe UI"))
+    let _ = Win.select_object(dc, font)
+    let size = rect(0, 0, 0, 0)
+    let _ = Win.draw_text(dc, wide(text), -1, mut size, 0x0C20)
+    let scale = dpi.to_f64() / 96.0
+    let smear = size.right.to_f64() / scale + 28.0
+    let (w, h) = (((smear + 16.0) * scale).to_i32(), r.bottom - r.top)
+    let pixels: Vec<u32> = []
+    for y in 0..h {
+        for x in 0..w {
+            let d = stain((x.to_f64() + 0.5) / scale, (y.to_f64() + 0.5) / scale, smear) * scale
+            // Blood dries darker at the rim.
+            let red = mix(BLOOD, BLOOD_RIM, clamp01(1.0 + d / (1.8 * scale)) * 0.7)
+            pixels.push(mix(PAPER, red, clamp01(0.5 - d)))
+        }
+    }
+    draw_pixels(dc, r.left, r.top, w, h, pixels)
+    let body = Rect { left: r.left + px(8, dpi), top: r.top + px(4, dpi), right: r.left + px(8, dpi) + (smear * scale).to_i32(), bottom: r.top + px(38, dpi) }
+    // A shadow lifts the letters off the red.
+    draw_text(dc, text, Rect { left: body.left + px(2, dpi), top: body.top + px(2, dpi), ..body }, font, BLOOD_RIM, DT_CENTER)
+    draw_text(dc, text, body, font, CARD, DT_CENTER)
+    let _ = Win.select_object(dc, Win.get_stock_object(17))
+    let _ = Win.delete_object(font)
 }
 
 priv fn draw_switch(dc: u64, r: Rect, on: bool, hot: bool, behind: u32, dpi: i32) needs { Win } {

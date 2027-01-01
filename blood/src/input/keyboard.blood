@@ -35,6 +35,12 @@ priv fn inputs(e: Edit, suggests: bool) -> Vec<Input> {
 
 priv fn is_down(vk: i32) -> bool needs { Win } { Win.get_async_key_state(vk) < 0 }
 
+priv fn mods_down() -> u32 needs { Win } {
+    let out: u32 = 0
+    for vk in [0x10i32, 0x11, 0x12, 0x5B, 0x5C] { if is_down(vk) { out |= mod_bit(vk.to_u32()) } }
+    out
+}
+
 pub fn App.on_key(mut a: App, k: KbdHook) -> Action needs { Win } {
     let up = k.flags & LLKHF_UP != 0
     if !up {
@@ -45,15 +51,7 @@ pub fn App.on_key(mut a: App, k: KbdHook) -> Action needs { Win } {
         // shortcut: the low bit is lost if another app polls the mouse too, use Raw Input if that matters
         if Win.get_async_key_state(1) & 1 != 0 { a.engine.reset() }
     }
-    let ctrl = is_down(0x11)
-    a.engine.key(Key {
-        vk: k.vk
-        up
-        shift: is_down(0x10)
-        caps: Win.get_key_state(VK_CAPITAL.to_i32()) & 1 != 0
-        ctrl
-        command: ctrl || is_down(0x12) || is_down(0x5B) || is_down(0x5C)
-    })
+    a.engine.key(Key { vk: k.vk, up, mods: mods_down(), caps: Win.get_key_state(VK_CAPITAL.to_i32()) & 1 != 0 })
 }
 
 /// True swallows the key.
@@ -62,12 +60,23 @@ priv fn handle_key(k: KbdHook) -> bool needs { Win } {
     let .Some(a) = std.hot.try_box_take<App>(raw) else { return false }
     let action = a.on_key(k)
     // Explorer may answer slowly, so the icon is not updated inside the hook.
-    if action == .Toggled { let _ = Win.post_message(a.window, WM_REFRESH, 0, 0) }
+    if action is .Hotkey { toggled: true, .. } { let _ = Win.post_message(a.window, WM_REFRESH, 1, 0) }
+    // Backspace with Alt down means Undo, so this waits until the key-up got through.
+    if action == .Restore { let _ = Win.post_message(a.window, WM_RESTORE, 0, 0) }
     let suggests = a.suggests
     // SendInput re-enters the hook, so the state goes back first.
     let _ = std.hot.try_box_put<App>(raw, move a)
     match action {
-        .Pass | .Toggled => false,
+        .Pass | .Restore => false,
+        .Hotkey { swallow, .. } => {
+            // An unused key in between keeps Alt and Win from opening a menu.
+            if mods_down() & (HK_ALT | HK_WIN) != 0 {
+                let keys: Vec<Input> = []
+                tap(mut keys, 0xE8, 0, 0)
+                let _ = Win.send_input(2, keys, 40)
+            }
+            swallow
+        }
         .Replace(e) => send(e, suggests),
         .Expand(e) => {
             let _ = send(e, suggests)

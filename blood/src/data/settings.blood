@@ -8,12 +8,14 @@ priv const OPT_DEFAULT: u32 = 0x2000C
 /// Settings and lists keep the old name, so they stay shared with the Rust build.
 priv const APP_KEY: str = "Software\\gotiengviet"
 
-priv fn read_options() -> u32 needs { Win } { reg_dword(APP_KEY, "Options", OPT_DEFAULT) }
+priv fn read_setting(name: str, missing: u32) -> u32 needs { Win } { reg_dword(APP_KEY, name, missing) }
 
-priv fn write_options(options: u32) -> bool needs { Win } {
-    let v = options
-    Win.reg_set_dword(HKEY_CURRENT_USER, wide(APP_KEY), wide("Options"), 4, mut v, 4) == 0
+priv fn write_setting(name: str, value: u32) -> bool needs { Win } {
+    let v = value
+    Win.reg_set_dword(HKEY_CURRENT_USER, wide(APP_KEY), wide(name), 4, mut v, 4) == 0
 }
+
+priv fn read_options() -> u32 needs { Win } { read_setting("Options", OPT_DEFAULT) }
 
 priv fn data_dir() -> str needs { std.sys.Env } { "${std.sys.Env.var("APPDATA") ?? ""}\\gotiengviet" }
 

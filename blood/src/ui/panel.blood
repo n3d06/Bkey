@@ -5,9 +5,11 @@ priv const PANEL_TITLE: str = "Bkey"
 priv const DIALOG_CLASS: str = "#32770"
 priv const IDOK: i32 = 1
 priv const IDCANCEL: i32 = 2
+priv const ID_MINIMIZE: i32 = 3
 priv const ID_KEY: i32 = 5
 priv const ID_VALUE: i32 = 6
 priv const ID_APP: i32 = 7
+priv const ID_CLOSE: i32 = 8
 priv const ID_MACROS: i32 = 10
 priv const ID_APPS: i32 = 11
 priv const ID_GAMES: i32 = 12
@@ -21,9 +23,14 @@ priv const ID_ENABLED: i32 = 19
 priv const ID_OLD_TONE: i32 = 20
 priv const ID_LONE_W: i32 = 21
 priv const ID_GAMES_SWITCH: i32 = 22
+priv const ID_SOUND: i32 = 23
 priv const ID_GAMES_ROW: i32 = 24
 priv const ID_HEADING: i32 = 40
 priv const ID_NAV: i32 = 50
+/// Two rows of four modifiers and a key box: 60 to 64 turn typing on and off, 70 to 74 restore a word.
+priv const ID_HOTKEYS: i32 = 60
+priv const ID_TOGGLE_KEY: i32 = 64
+priv const ID_RESTORE_KEY: i32 = 74
 priv const WM_DESTROY: u32 = 0x0002
 priv const WM_CLOSE: u32 = 0x0010
 priv const WM_SETCURSOR: u32 = 0x0020
@@ -31,6 +38,9 @@ priv const WM_ERASEBKGND: u32 = 0x0014
 priv const WM_DRAWITEM: u32 = 0x002B
 priv const WM_SETFONT: u32 = 0x0030
 priv const WM_GETFONT: u32 = 0x0031
+priv const WM_KEYDOWN: u32 = 0x0100
+priv const WM_NCHITTEST: u32 = 0x0084
+priv const WM_NCLBUTTONDOWN: u32 = 0x00A1
 priv const WM_COMMAND: u32 = 0x0111
 priv const WM_TIMER: u32 = 0x0113
 priv const WM_VKEYTOITEM: u32 = 0x002E
@@ -61,6 +71,8 @@ priv const ODS_PRESSED: u32 = 0x01
 priv const ODS_FOCUS: u32 = 0x10
 priv const ODS_NOFOCUSRECT: u32 = 0x200
 priv const LABEL: u32 = 0x5000_0000
+/// Owner-drawn text.
+priv const STAIN: u32 = 0x5000_000D
 /// Owner-drawn push button.
 priv const DRAWN: u32 = 0x5001_000B
 priv const FIELD: u32 = 0x5001_0080
@@ -72,7 +84,11 @@ priv const ROW_LIST: u32 = 0x5001_0553
 priv const TICK_LIST: u32 = 0x5001_015A
 /// Each repaint reaches the screen in one piece.
 priv const WS_EX_COMPOSITED: u32 = 0x0200_0000
-priv const PANEL_STYLE: u32 = 0x82CA_0000
+/// No title bar: the top strip moves the window and the two buttons there are ours.
+priv const PANEL_STYLE: u32 = 0x820A_0000
+priv const TOP_H: i32 = 60
+/// Like DRAWN, but Tab skips it, as with any title bar.
+priv const CORNER: u32 = 0x5000_000B
 priv const PANEL_W: i32 = 720
 priv const PANEL_H: i32 = 520
 priv const SIDE_W: i32 = 180
@@ -81,20 +97,33 @@ priv const EVERY_PAGE: i32 = 3
 priv const OPT_SHOWN: u32 = OPT_OLD_TONE | OPT_LONE_W | OPT_GAMES
 /// Only in View: the real setting is in the Run key.
 priv const OPT_AUTOSTART: u32 = 0x8000_0000
+/// The same, in its own registry value.
+priv const OPT_SOUND: u32 = 0x4000_0000
 
 priv struct Control { id: i32, page: i32, class: str, text: str, style: u32, x: i32, y: i32, w: i32, h: i32 }
 
 /// Pixels at 96 DPI, in Tab order. Ids 40 to 49 are headings.
-priv const CONTROLS: [Control; 28] = [
+priv const CONTROLS: [Control; 41] = [
     Control { id: 50, page: 3, class: "Button", text: "Tổng quan", style: DRAWN, x: 12, y: 68, w: 156, h: 36 },
     Control { id: 51, page: 3, class: "Button", text: "Gõ tắt", style: DRAWN, x: 12, y: 108, w: 156, h: 36 },
     Control { id: 52, page: 3, class: "Button", text: "Loại trừ", style: DRAWN, x: 12, y: 148, w: 156, h: 36 },
-    Control { id: 40, page: 0, class: "Static", text: "Tổng quan", style: LABEL, x: 204, y: 20, w: 492, h: 32 },
-    Control { id: 19, page: 0, class: "Button", text: "Gõ tiếng Việt", style: DRAWN, x: 220, y: 68, w: 460, h: 62 },
-    Control { id: 18, page: 0, class: "Button", text: "Khởi động cùng Windows", style: DRAWN, x: 220, y: 132, w: 460, h: 62 },
-    Control { id: 20, page: 0, class: "Button", text: "Đặt dấu kiểu cũ", style: DRAWN, x: 220, y: 196, w: 460, h: 62 },
-    Control { id: 21, page: 0, class: "Button", text: "Phím w đứng một mình thành ư", style: DRAWN, x: 220, y: 260, w: 460, h: 62 },
-    Control { id: 41, page: 1, class: "Static", text: "Gõ tắt", style: LABEL, x: 204, y: 20, w: 492, h: 32 },
+    Control { id: 40, page: 0, class: "Static", text: "Tổng quan", style: STAIN, x: 196, y: 8, w: 400, h: 52 },
+    Control { id: 19, page: 0, class: "Button", text: "Gõ tiếng Việt", style: DRAWN, x: 212, y: 68, w: 476, h: 50 },
+    Control { id: 18, page: 0, class: "Button", text: "Khởi động cùng Windows", style: DRAWN, x: 212, y: 122, w: 476, h: 50 },
+    Control { id: 23, page: 0, class: "Button", text: "Âm thanh khi bật tắt", style: DRAWN, x: 212, y: 176, w: 476, h: 50 },
+    Control { id: 20, page: 0, class: "Button", text: "Đặt dấu kiểu cũ", style: DRAWN, x: 212, y: 230, w: 476, h: 50 },
+    Control { id: 21, page: 0, class: "Button", text: "Phím w đứng một mình thành ư", style: DRAWN, x: 212, y: 284, w: 476, h: 50 },
+    Control { id: 60, page: 0, class: "Button", text: "Ctrl", style: DRAWN, x: 392, y: 360, w: 52, h: 30 },
+    Control { id: 61, page: 0, class: "Button", text: "Shift", style: DRAWN, x: 444, y: 360, w: 56, h: 30 },
+    Control { id: 62, page: 0, class: "Button", text: "Alt", style: DRAWN, x: 500, y: 360, w: 46, h: 30 },
+    Control { id: 63, page: 0, class: "Button", text: "Win", style: DRAWN, x: 546, y: 360, w: 52, h: 30 },
+    Control { id: 64, page: 0, class: "Button", text: "Phím", style: DRAWN, x: 604, y: 360, w: 76, h: 30 },
+    Control { id: 70, page: 0, class: "Button", text: "Ctrl", style: DRAWN, x: 392, y: 412, w: 52, h: 30 },
+    Control { id: 71, page: 0, class: "Button", text: "Shift", style: DRAWN, x: 444, y: 412, w: 56, h: 30 },
+    Control { id: 72, page: 0, class: "Button", text: "Alt", style: DRAWN, x: 500, y: 412, w: 46, h: 30 },
+    Control { id: 73, page: 0, class: "Button", text: "Win", style: DRAWN, x: 546, y: 412, w: 52, h: 30 },
+    Control { id: 74, page: 0, class: "Button", text: "Phím", style: DRAWN, x: 604, y: 412, w: 76, h: 30 },
+    Control { id: 41, page: 1, class: "Static", text: "Gõ tắt", style: STAIN, x: 196, y: 8, w: 400, h: 52 },
     Control { id: 30, page: 1, class: "Static", text: "Thay thế", style: LABEL, x: 204, y: 60, w: 104, h: 20 },
     Control { id: 31, page: 1, class: "Static", text: "Cho", style: LABEL, x: 320, y: 60, w: 376, h: 20 },
     Control { id: 5, page: 1, class: "Edit", text: "", style: FIELD, x: 214, y: 91, w: 84, h: 20 },
@@ -102,9 +131,9 @@ priv const CONTROLS: [Control; 28] = [
     Control { id: 13, page: 1, class: "Button", text: "Thêm", style: DRAWN, x: 612, y: 166, w: 84, h: 34 },
     Control { id: 14, page: 1, class: "Button", text: "Xóa", style: DRAWN, x: 612, y: 208, w: 84, h: 34 },
     Control { id: 10, page: 1, class: "ListBox", text: "", style: ROW_LIST, x: 210, y: 172, w: 368, h: 274 },
-    Control { id: 42, page: 2, class: "Static", text: "Loại trừ", style: LABEL, x: 204, y: 20, w: 492, h: 32 },
-    Control { id: 24, page: 2, class: "Button", text: "Tự tắt khi chơi game", style: DRAWN, x: 220, y: 68, w: 404, h: 62 },
-    Control { id: 22, page: 2, class: "Button", text: "Tự tắt khi chơi game", style: DRAWN, x: 632, y: 68, w: 48, h: 62 },
+    Control { id: 42, page: 2, class: "Static", text: "Loại trừ", style: STAIN, x: 196, y: 8, w: 400, h: 52 },
+    Control { id: 24, page: 2, class: "Button", text: "Tự tắt khi chơi game", style: DRAWN, x: 212, y: 68, w: 412, h: 62 },
+    Control { id: 22, page: 2, class: "Button", text: "Tự tắt khi chơi game", style: DRAWN, x: 624, y: 68, w: 64, h: 62 },
     Control { id: 12, page: 2, class: "ListBox", text: "", style: TICK_LIST, x: 214, y: 134, w: 460, h: 308 },
     Control { id: 32, page: 2, class: "Static", text: "Tên file chương trình, ví dụ: code.exe", style: LABEL, x: 204, y: 148, w: 492, h: 20 },
     Control { id: 7, page: 2, class: "Edit", text: "", style: FIELD, x: 214, y: 179, w: 376, h: 20 },
@@ -114,6 +143,8 @@ priv const CONTROLS: [Control; 28] = [
     Control { id: 11, page: 2, class: "ListBox", text: "", style: ROW_LIST, x: 210, y: 222, w: 368, h: 224 },
     Control { id: 1, page: 3, class: "Button", text: "Lưu", style: DRAWN, x: 508, y: 470, w: 90, h: 34 },
     Control { id: 2, page: 3, class: "Button", text: "Đóng", style: DRAWN, x: 606, y: 470, w: 90, h: 34 },
+    Control { id: 3, page: 3, class: "Button", text: "Thu nhỏ", style: CORNER, x: 628, y: 0, w: 46, h: 32 },
+    Control { id: 8, page: 3, class: "Button", text: "Đóng cửa sổ", style: CORNER, x: 674, y: 0, w: 46, h: 32 },
 ]
 
 /// What the window shows, kept in its GWLP_USERDATA. `options` holds the switches not saved yet, `top` the row the scroll thumb was drawn for,
@@ -145,11 +176,11 @@ priv fn set_view(w: u64, v: View) needs { Win } { let _ = Win.set_window_long_pt
 priv fn panel_window() -> u64 needs { Win } { Win.find_window(wide(DIALOG_CLASS), wide(PANEL_TITLE)) }
 
 priv fn option_bit(id: i32) -> u32 {
-    match id { ID_OLD_TONE => OPT_OLD_TONE, ID_LONE_W => OPT_LONE_W, ID_GAMES_SWITCH => OPT_GAMES, ID_AUTOSTART => OPT_AUTOSTART, _ => 0 }
+    match id { ID_OLD_TONE => OPT_OLD_TONE, ID_LONE_W => OPT_LONE_W, ID_GAMES_SWITCH => OPT_GAMES, ID_AUTOSTART => OPT_AUTOSTART, ID_SOUND => OPT_SOUND, _ => 0 }
 }
 
 priv fn saved_options() -> u32 needs { Win } {
-    (read_options() & OPT_SHOWN) | if starts_with_windows() { OPT_AUTOSTART } else { 0 }
+    (read_options() & OPT_SHOWN) | if starts_with_windows() { OPT_AUTOSTART } else { 0 } | if read_setting("Sound", 1) != 0 { OPT_SOUND } else { 0 }
 }
 
 priv fn is_on(w: u64, id: i32) -> bool needs { Win } {
@@ -157,10 +188,42 @@ priv fn is_on(w: u64, id: i32) -> bool needs { Win } {
     view(w).options & option_bit(id) != 0
 }
 
+/// A hotkey not saved yet lives in the key box of its row.
+priv fn picked_hotkey(w: u64, row: i32) -> u32 needs { Win } { Win.get_window_long_ptr(Win.get_dlg_item(w, row), GWLP_USERDATA).to_u32() }
+
+priv fn pick_hotkey(w: u64, row: i32, hk: u32) needs { Win } {
+    let _ = Win.set_window_long_ptr(Win.get_dlg_item(w, row), GWLP_USERDATA, hk.to_i64())
+    let what = if row == ID_TOGGLE_KEY { "Phím bật tắt" } else { "Phím phục hồi từ" }
+    for i in 0i32..4 {
+        let state = if hk >> 16 & mod_of(i) != 0 { "bật" } else { "tắt" }
+        let _ = Win.set_window_text(Win.get_dlg_item(w, row - 4 + i), wide("$what, ${control_text(row - 4 + i)}: $state"))
+    }
+    let _ = Win.set_window_text(Win.get_dlg_item(w, row), wide("$what, phím: ${key_name(hk & 0xFFFF)}"))
+}
+
+/// Ctrl, Shift, Alt, Win from left to right.
+priv fn mod_of(i: i32) -> u32 { 1u32 << i.to_u32() }
+
+priv fn row_of(id: i32) -> i32 { if id <= ID_TOGGLE_KEY { ID_TOGGLE_KEY } else { ID_RESTORE_KEY } }
+
+/// A key pressed in a key box. False leaves it to the dialog, as for Tab and Enter.
+pub fn take_key(msg: Msg) -> bool needs { Win } {
+    let row = Win.get_dlg_ctrl_id(msg.hwnd)
+    if msg.message != WM_KEYDOWN || (row != ID_TOGGLE_KEY && row != ID_RESTORE_KEY) { return false }
+    let key = msg.wp.to_u32()
+    let clears = key == VK_BACK || key == 0x2E
+    if !clears && key_name(key).is_empty() { return false }
+    let w = panel_window()
+    pick_hotkey(w, row, picked_hotkey(w, row) & 0xF_0000 | if clears { 0 } else { key })
+    // The hook took the key for typing; start a new word, or the next one may arrive as a Backspace.
+    let _ = Win.send_message(find_self(), WM_RETARGET, 0, 0)
+    true
+}
+
 /// Screen readers only see a button, so its name says the state. Setting it also redraws the switch.
 priv fn name_switches(w: u64) needs { Win } {
     for c in CONTROLS {
-        if c.id < ID_AUTOSTART || c.id > ID_GAMES_SWITCH { continue }
+        if c.id < ID_AUTOSTART || c.id > ID_SOUND { continue }
         let state = if is_on(w, c.id) { "bật" } else { "tắt" }
         let _ = Win.set_window_text(Win.get_dlg_item(w, c.id), wide("${c.text}: $state"))
     }
@@ -290,11 +353,21 @@ priv fn draw_back(w: u64, screen: u64) needs { Win } {
     fill(dc, whole, PAPER)
     fill(dc, at(0, 0, SIDE_W, PANEL_H, dpi), SIDE)
     draw_text(dc, PANEL_TITLE, at(24, 20, 148, 32, dpi), fonts(w)[1], CARD, 0)
+    // The key is as red as the sidebar, so a light edge sets it apart.
+    draw_box(dc, at(34, 384, 112, 112, dpi), px(27, dpi), SIDE_TEXT, SIDE_TEXT, SIDE)
+    let logo = at(34, 384, 112, 112, dpi)
+    let size = logo.right - logo.left
+    let icon = Win.load_image(Win.get_module_handle(0), 1, 1, size, size, 0)
+    let _ = Win.draw_icon(dc, logo.left, logo.top, icon, size, size, 0, 0, 3)
+    let _ = Win.destroy_icon(icon)
     let v = view(w)
     match v.page {
         0 => {
-            card(204, 64, 492, 262, dpi, dc)
-            for y in [131i32, 195, 259] { fill(dc, at(220, y, 460, 1, dpi), LINE) }
+            card(204, 64, 492, 274, dpi, dc)
+            card(204, 346, 492, 106, dpi, dc)
+            for y in [120i32, 174, 228, 282, 400] { fill(dc, at(220, y, 460, 1, dpi), LINE) }
+            draw_label(dc, at(220, 350, 172, 48, dpi), "Phím bật tắt", "Bỏ hết dấu để tắt", fonts(w)[0], dpi)
+            draw_label(dc, at(220, 402, 172, 48, dpi), "Phím phục hồi từ", "Ví dụ: ủe về lại user", fonts(w)[0], dpi)
         }
         1 => {
             card(204, 82, 104, 38, dpi, dc)
@@ -314,9 +387,17 @@ priv fn draw_back(w: u64, screen: u64) needs { Win } {
     close_buffer(screen, whole, b)
 }
 
+/// A name with a gray note under it.
+priv fn draw_label(dc: u64, r: Rect, name: str, about: str, font: u64, dpi: i32) needs { Win } {
+    let top = (r.top + r.bottom - px(42, dpi)) / 2
+    draw_text(dc, name, Rect { top, bottom: top + px(22, dpi), ..r }, font, INK, 0)
+    draw_text(dc, about, Rect { top: top + px(21, dpi), bottom: top + px(41, dpi), ..r }, font, MUTED, 0)
+}
+
 priv fn note(w: u64, id: i32) -> str needs { Win } {
     match id {
-        ID_ENABLED => "Ctrl+Shift để bật hoặc tắt, có tác dụng ngay",
+        ID_ENABLED => "Có tác dụng ngay, không cần bấm Lưu",
+        ID_SOUND => "Kêu khi bật hoặc tắt bằng phím hay icon khay",
         ID_AUTOSTART => "Tự mở khi đăng nhập vào máy",
         ID_OLD_TONE => "hòa, thúy thay vì hoà, thuý",
         ID_LONE_W => "Gõ w ra ư, không cần gõ uw",
@@ -343,7 +424,8 @@ priv fn draw_item(w: u64, d: DrawItem) needs { Win } {
 priv fn paint_item(w: u64, d: DrawItem) needs { Win } {
     let dpi = Win.get_dpi_for_window(w).to_i32()
     let (id, r, dc, font) = (d.id.to_i32(), d.rect, d.dc, fonts(w)[0])
-    let hot = view(w).hot == id
+    // Tab looks like the mouse: a tint, no frame.
+    let hot = view(w).hot == id || (d.state & ODS_FOCUS != 0 && d.state & ODS_NOFOCUSRECT == 0)
     if id == ID_GAMES || id == ID_MACROS || id == ID_APPS {
         // Any way of scrolling ends up drawing rows, so the thumb follows from here.
         let top = send_to(w, id, LB_GETTOPINDEX, 0).to_i32()
@@ -357,14 +439,37 @@ priv fn paint_item(w: u64, d: DrawItem) needs { Win } {
         let cells = row_cells(row_text(d.window, d.item.to_u64()))
         let picked = d.state & ODS_PRESSED != 0
         let (text, split) = if id == ID_GAMES { (30i32, 210i32) } else { (10i32, 104i32) }
-        if id == ID_GAMES {
-            draw_tick(w, dc, r, picked, dpi)
-        } else if picked {
-            draw_box(dc, r, px(6, dpi), PICKED, PICKED, CARD)
-        }
+        let back = if picked && id != ID_GAMES { PICKED } else if d.state & ODS_FOCUS != 0 && d.state & ODS_NOFOCUSRECT == 0 { HOVER } else { CARD }
+        draw_box(dc, r, px(6, dpi), back, back, CARD)
+        if id == ID_GAMES { draw_tick(w, dc, r, picked, dpi) }
         let middle = if id == ID_APPS { r.right } else { r.left + px(split, dpi) }
         draw_text(dc, cells.0, Rect { left: r.left + px(text, dpi), right: middle - px(8, dpi), ..r }, font, INK, 0)
         draw_text(dc, cells.1, Rect { left: middle, right: r.right - px(4, dpi), ..r }, font, MUTED, 0)
+    } else if id >= ID_HEADING && id < ID_NAV {
+        fill(dc, r, PAPER)
+        draw_stain(dc, r, control_text(id), dpi)
+        let _ = Win.select_object(dc, font)
+        return
+    } else if id == ID_MINIMIZE || id == ID_CLOSE {
+        let lit = hot || d.state & ODS_PRESSED != 0
+        fill(dc, r, if !lit { PAPER } else if id == ID_CLOSE { ACCENT } else { LINE })
+        let icons = Win.create_font(-px(10, dpi), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, wide("Segoe MDL2 Assets"))
+        draw_text(dc, if id == ID_CLOSE { "\u{e8bb}" } else { "\u{e921}" }, r, icons, if lit && id == ID_CLOSE { CARD } else { INK }, DT_CENTER)
+        let _ = Win.select_object(dc, font)
+        let _ = Win.delete_object(icons)
+        return
+    } else if id == ID_TOGGLE_KEY || id == ID_RESTORE_KEY {
+        let active = d.state & ODS_FOCUS != 0
+        draw_box(dc, r, px(6, dpi), if hot || active { HOVER } else { CARD }, LINE, CARD)
+        let key = key_name(picked_hotkey(w, id) & 0xFFFF)
+        let text = if !key.is_empty() { key.clone() } else if active { "Nhấn phím" } else { "Phím" }
+        draw_text(dc, text, r, font, if key.is_empty() { MUTED } else { INK }, DT_CENTER)
+        return
+    } else if id >= ID_HOTKEYS {
+        let back = if hot { HOVER } else { CARD }
+        draw_box(dc, r, px(6, dpi), back, back, CARD)
+        draw_tick(w, dc, r, picked_hotkey(w, row_of(id)) >> 16 & mod_of(id % 10) != 0, dpi)
+        draw_text(dc, control_text(id), Rect { left: r.left + px(22, dpi), ..r }, font, INK, 0)
     } else if id >= ID_NAV {
         let picked = id - ID_NAV == view(w).page
         let back = if picked { SIDE_PICKED } else if hot { mix(SIDE, SIDE_PICKED, 0.45) } else { SIDE }
@@ -386,19 +491,15 @@ priv fn paint_item(w: u64, d: DrawItem) needs { Win } {
         draw_text(dc, name, r, font, if id == IDOK { CARD } else { INK }, DT_CENTER)
     } else {
         fill(dc, r, CARD)
+        let r = Rect { left: r.left + px(8, dpi), right: r.right - px(8, dpi), ..r }
         if id != ID_GAMES_SWITCH {
-            let text = Rect { right: r.right - px(110, dpi), ..r }
-            draw_text(dc, control_text(id), Rect { top: r.top + px(10, dpi), bottom: r.top + px(32, dpi), ..text }, font, INK, 0)
-            draw_text(dc, note(w, id), Rect { top: r.top + px(31, dpi), bottom: r.top + px(51, dpi), ..text }, font, MUTED, 0)
+            draw_label(dc, Rect { right: r.right - px(110, dpi), ..r }, control_text(id), note(w, id), font, dpi)
         }
         if id == ID_GAMES_ROW {
             draw_text(dc, if view(w).games_open { "Ẩn danh sách" } else { "Xem danh sách" }, r, font, if hot { ACCENT_DOWN } else { ACCENT }, DT_RIGHT)
         } else {
             draw_switch(dc, r, is_on(w, id), hot, CARD, dpi)
         }
-    }
-    if d.state & ODS_FOCUS != 0 && d.state & ODS_NOFOCUSRECT == 0 {
-        let _ = Win.frame_rect(dc, r, brush(dc, if id >= ID_NAV { SIDE_TEXT } else { ACCENT_DOWN }))
     }
 }
 
@@ -412,7 +513,7 @@ priv fn set_hot(w: u64, id: i32) needs { Win } {
 }
 
 priv fn is_button(id: i32) -> bool {
-    for c in CONTROLS { if c.id == id { return c.style == DRAWN } }
+    for c in CONTROLS { if c.id == id { return c.style == DRAWN || c.style == CORNER } }
     false
 }
 
@@ -424,6 +525,8 @@ priv fn control_text(id: i32) -> str {
 pub fn open_panel() needs { Win, Procs, std.sys.Env, std.sys.Fs } {
     let open = panel_window()
     if open != 0 {
+        // Back from the taskbar if it was minimized.
+        let _ = Win.show_window(open, 9)
         let _ = Win.set_foreground_window(open)
         return
     }
@@ -437,6 +540,7 @@ pub fn open_panel() needs { Win, Procs, std.sys.Env, std.sys.Fs } {
     let _ = Win.get_cursor_pos(mut p)
     let w = Win.create_window(WS_EX_COMPOSITED, wide(DIALOG_CLASS), wide(PANEL_TITLE), PANEL_STYLE, p.x, p.y, 0, 0, 0, 0, module, 0)
     if w == 0 { return }
+    round_corners(w)
     for c in CONTROLS {
         let _ = Win.create_window(0, wide(c.class), wide(c.text), c.style, 0, 0, 0, 0, w, c.id.to_u64(), module, 0)
     }
@@ -445,6 +549,8 @@ pub fn open_panel() needs { Win, Procs, std.sys.Env, std.sys.Fs } {
     fill_games(w, parse_exes(t))
     set_view(w, View { options: saved_options(), page: 0, games_open: false, macros_changed: false, apps_changed: false, top: 0, hot: 0 })
     name_switches(w)
+    pick_hotkey(w, ID_TOGGLE_KEY, read_setting("Hotkey", TOGGLE_DEFAULT))
+    pick_hotkey(w, ID_RESTORE_KEY, read_setting("RestoreKey", RESTORE_DEFAULT))
     set_fonts(w)
     resize(w)
     place(w)
@@ -599,7 +705,16 @@ priv fn unselect(w: u64, list: i32) needs { Win } {
         }
     }
     let _ = Win.send_message(Win.get_dlg_item(w, list), LB_SETCURSEL, 0xFFFF_FFFF_FFFF_FFFF, 0)
-    let _ = Win.set_focus(Win.get_dlg_item(w, ID_NAV + view(w).page))
+}
+
+/// The field whose white box is at this point, 0 if none. The box is a little larger than the field.
+priv fn field_at(v: View, x: i32, y: i32, dpi: i32) -> i32 {
+    for c in CONTROLS {
+        if (c.style != FIELD && c.style != MEMO) || c.page != v.page || (v.page == 2 && v.games_open) { continue }
+        let r = at(c.x - 10, c.y - 9, c.w + 20, c.h + 18, dpi)
+        if x >= r.left && x < r.right && y >= r.top && y < r.bottom { return c.id }
+    }
+    0
 }
 
 /// None when the ticks match what is saved.
@@ -657,20 +772,38 @@ priv fn save_apps(w: u64) -> bool needs { Win, std.sys.Env, std.sys.Fs } {
 /// Files nobody changed here are left alone.
 priv fn save_panel(w: u64) -> bool needs { Win, Procs, std.sys.Env, std.sys.Fs } {
     let v = view(w)
+    let (toggle_key, restore_key) = (picked_hotkey(w, ID_TOGGLE_KEY), picked_hotkey(w, ID_RESTORE_KEY))
+    for hk in [toggle_key, restore_key] {
+        if hk != 0 && !is_hotkey(hk) {
+            tell(w, "Phím tắt chưa dùng được", "Hãy chọn ít nhất hai phím trong Ctrl, Shift, Alt, Win, hoặc một phím Ctrl, Alt, Win cùng một phím chữ. Muốn tắt thì bỏ hết.")
+            return false
+        }
+    }
+    if toggle_key != 0 && toggle_key == restore_key {
+        tell(w, "Hai phím tắt đang trùng nhau", "Hãy đổi phím bật tắt hoặc phím phục hồi từ.")
+        return false
+    }
     let autostart = v.options & OPT_AUTOSTART != 0
     let ok = (!v.macros_changed || save_macros(w))
         && (!v.apps_changed || save_apps(w))
         && save_games(w)
-        && write_options((read_options() & ~OPT_SHOWN) | (v.options & OPT_SHOWN))
+        && write_setting("Options", (read_options() & ~OPT_SHOWN) | (v.options & OPT_SHOWN))
+        && write_setting("Sound", if v.options & OPT_SOUND != 0 { 1 } else { 0 })
+        && write_setting("Hotkey", toggle_key)
+        && write_setting("RestoreKey", restore_key)
         && (autostart == starts_with_windows() || start_with_windows(autostart))
     if !ok { tell(w, "Không lưu được hết", "Hãy kiểm tra thư mục %APPDATA%\\gotiengviet.") }
     let _ = Win.post_message(find_self(), WM_RETARGET, 0, 0)
+    // The icon names the hotkey.
+    let _ = Win.post_message(find_self(), WM_REFRESH, 0, 0)
     ok
 }
 
 priv fn is_changed(w: u64) -> bool needs { Win, std.sys.Env, std.sys.Fs } {
     let v = view(w)
     v.macros_changed || v.apps_changed || v.options != saved_options() || changed_games(w).is_some()
+        || picked_hotkey(w, ID_TOGGLE_KEY) != read_setting("Hotkey", TOGGLE_DEFAULT)
+        || picked_hotkey(w, ID_RESTORE_KEY) != read_setting("RestoreKey", RESTORE_DEFAULT)
 }
 
 priv fn click(w: u64, id: i32) needs { Win, Procs, std.sys.Env, std.sys.Fs } {
@@ -683,7 +816,9 @@ priv fn click(w: u64, id: i32) needs { Win, Procs, std.sys.Env, std.sys.Fs } {
         add_app(w)
     } else if id == IDOK {
         if save_panel(w) { let _ = Win.destroy_window(w) }
-    } else if id == IDCANCEL {
+    } else if id == ID_MINIMIZE {
+        let _ = Win.show_window(w, 6)
+    } else if id == IDCANCEL || id == ID_CLOSE {
         let answer = if is_changed(w) {
             ask(w, "Lưu thay đổi?", "Bạn có thay đổi chưa lưu.", [(IDYES, "Lưu"), (IDNO, "Không lưu"), (IDCANCEL, "Hủy")])
         } else {
@@ -706,6 +841,10 @@ priv fn click(w: u64, id: i32) needs { Win, Procs, std.sys.Env, std.sys.Fs } {
     } else if option_bit(id) != 0 {
         set_view(w, View { options: v.options ^ option_bit(id), ..v })
         name_switches(w)
+    } else if id == ID_TOGGLE_KEY || id == ID_RESTORE_KEY {
+        let _ = Win.set_focus(Win.get_dlg_item(w, id))
+    } else if id >= ID_HOTKEYS {
+        pick_hotkey(w, row_of(id), picked_hotkey(w, row_of(id)) ^ mod_of(id % 10) << 16)
     } else if id == ID_GAMES_ROW || id >= ID_NAV {
         set_view(w, if id == ID_GAMES_ROW { View { games_open: !v.games_open, ..v } } else { View { page: id - ID_NAV, ..v } })
         show_page(w)
@@ -774,6 +913,13 @@ pub fn panel_proc(w: u64, msg: u32, wp: u64, lp: i64) -> i64 {
                 if list != 0 { scroll_to(w, list, scroll_state(w, list).2 - turn * 3 / 120) }
                 return 0
             }
+            WM_NCHITTEST => {
+                let r = rect(0, 0, 0, 0)
+                let _ = Win.get_window_rect(w, mut r)
+                let y = (lp >> 16 & 0xFFFF).to_i32()
+                if (if y > 0x7FFF { y - 0x10000 } else { y }) - r.top < px(TOP_H, Win.get_dpi_for_window(w).to_i32()) { return 2 }
+            }
+            WM_NCLBUTTONDOWN => { let _ = Win.set_focus(Win.get_dlg_item(w, ID_NAV + view(w).page)) }
             WM_LBUTTONDOWN => {
                 let list = list_on(view(w))
                 let track = track_of(list, Win.get_dpi_for_window(w).to_i32())
@@ -782,8 +928,11 @@ pub fn panel_proc(w: u64, msg: u32, wp: u64, lp: i64) -> i64 {
                 if list != 0 && x >= track.left - reach && x < track.right + reach && y >= track.top && y < track.bottom {
                     let _ = Win.set_capture(w)
                     drag_scroll(w, list, track, y)
-                } else if list != 0 {
-                    unselect(w, list)
+                } else {
+                    let field = field_at(view(w), x, y, Win.get_dpi_for_window(w).to_i32())
+                    if field == 0 && list != 0 { unselect(w, list) }
+                    // With no field there, the focus goes to the sidebar, so typing stops.
+                    let _ = Win.set_focus(Win.get_dlg_item(w, if field != 0 { field } else { ID_NAV + view(w).page }))
                 }
             }
             WM_MOUSEMOVE => {
