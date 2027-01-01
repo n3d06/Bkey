@@ -12,7 +12,7 @@ blood test --engine native --release    # tests
 
 ```
 package.blood      name, version, icon, every Win32 function called
-assets/            exe icon; bkey-small.svg is for 48 px and below; after editing an SVG, export bkey.ico and installer/logo.png again
+assets/            exe icon, every size from bkey.svg; after editing it, export bkey.ico and installer/logo.png again
 installer/         Inno Setup
 src/
   main.blood       startup, shared state, foreground window changes
