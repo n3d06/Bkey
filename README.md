@@ -1,23 +1,15 @@
+<p align="center"><img src="assets/bkey.svg" width="128" alt="Logo Bkey"></p>
+
 # Bkey
 
-Bộ gõ tiếng Việt gọn nhẹ cho Windows 10/11: gõ Telex, ra Unicode. Viết bằng [Blood](https://github.com/anomalyco/blood).
+Gõ tiếng Việt kiểu Telex trên Windows 10 và 11, tự tắt khi chơi game.
 
-![Bảng điều khiển của Bkey: trang Tổng quan và trang Gõ tắt](assets/screenshot.png)
+[Tải bộ cài](https://github.com/n3d06/Bkey/releases). Bản beta chưa có chữ ký số, Windows cảnh báo thì chọn **More info > Run anyway**.
 
-- Gõ tắt
-- Tự tắt khi chơi game và trong ứng dụng bạn chọn
-- `Ctrl + Shift` để bật tắt, `Shift + Alt` để trả từ về phím đã gõ (`ủe` về `user`)
-- Giao diện sáng hoặc tối theo Windows
-- Không ghi phím bấm ra file, không kết nối mạng
+- `Ctrl + Shift`: bật, tắt tiếng Việt
+- `Shift + Alt`: trả từ đang gõ về phím gốc, `ủe` thành `user`
+- Bấm chuột phải vào icon khay, chọn **Bảng điều khiển** để thêm gõ tắt, loại trừ ứng dụng, đổi phím
 
-## Cài đặt
+Bkey không lưu phím bạn gõ, không kết nối mạng. Muốn gõ trong ứng dụng chạy quyền admin thì chạy Bkey bằng quyền admin.
 
-Tải ở [trang phát hành](https://github.com/n3d06/Bkey/releases). Bản beta chưa ký số, nếu SmartScreen cảnh báo thì chọn **More info > Run anyway**.
-
-Không gõ được trong app chạy quyền admin thì chạy Bkey bằng quyền admin.
-
-## Tự build
-
-Cần Blood 0.0.29, LLVM và Visual Studio Build Tools (C++). Chạy `.\build.ps1`. Cấu trúc code nằm trong [agent.md](agent.md).
-
-[MIT](LICENSE)
+Tự build: [agent.md](agent.md). Giấy phép: [MIT](LICENSE).

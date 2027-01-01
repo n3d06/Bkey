@@ -34,15 +34,15 @@ pub fn dark_color(c: u32) -> u32 {
         SIDE_PICKED => 0x5A0A17
         LINK => 0xFF8088
         LINK_DOWN => 0xFFB0B4
-        PAPER => 0x1C1516
-        CARD => 0x281E20
-        LINE => 0x433235
-        INK => 0xF3E7E4
-        MUTED => 0xB39E9C
-        HOVER => 0x35282A
-        PICKED => 0x4A2329
-        THUMB => 0x7A4A4F
-        OFF => 0x6E5B5C
+        PAPER => 0x18181A
+        CARD => 0x232326
+        LINE => 0x3A3A3E
+        INK => 0xECECEE
+        MUTED => 0xA0A0A6
+        HOVER => 0x2F2F33
+        PICKED => 0x3D3D42
+        THUMB => 0x5E5E64
+        OFF => 0x5A5A60
         _ => c
     }
 }
