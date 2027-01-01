@@ -1,6 +1,6 @@
 Package {
     name: "bkey"
-    version: "0.2.0-beta.2"
+    version: "0.2.0-beta.3"
     entry: "bkey.main"
     windows: Windows {
         icon: "assets/bkey.ico"
@@ -28,7 +28,7 @@ Package {
             "PlaySoundW", "PostMessageW", "PostQuitMessage", "QueryFullProcessImageNameW", "RedrawWindow", "RegCloseKey",
             "RegDeleteKeyValueW", "RegEnumKeyExW", "RegGetValueW", "RegisterWindowMessageW", "RegOpenKeyExW",
             "RegSetKeyValueW", "ReleaseCapture", "ReleaseDC", "RtlMoveMemory", "SelectObject", "SendInput",
-            "SendMessageW", "SetBkMode", "SetCapture", "SetDCBrushColor", "SetDIBitsToDevice", "SetFocus",
+            "SendMessageW", "SetBkColor", "SetBkMode", "SetCapture", "SetDCBrushColor", "SetDIBitsToDevice", "SetFocus",
             "SetForegroundWindow", "SetPixelV", "SetTextColor", "SetThreadPriority", "SetTimer",
             "SetViewportOrgEx", "SetWindowLongPtrW", "SetWindowPos", "SetWindowsHookExW", "SetWindowTextW",
             "SetWinEventHook", "Shell_NotifyIconW", "ShowWindow", "UnhookWindowsHookEx", "WindowFromPoint",

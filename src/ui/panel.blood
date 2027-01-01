@@ -352,9 +352,7 @@ priv fn draw_back(w: u64, screen: u64) needs { Win } {
     let dc = b.dc
     fill(dc, whole, PAPER)
     fill(dc, at(0, 0, SIDE_W, PANEL_H, dpi), SIDE)
-    draw_text(dc, PANEL_TITLE, at(24, 20, 148, 32, dpi), fonts(w)[1], CARD, 0)
-    // The key is as red as the sidebar, so a light edge sets it apart.
-    draw_box(dc, at(34, 384, 112, 112, dpi), px(27, dpi), SIDE_TEXT, SIDE_TEXT, SIDE)
+    draw_text(dc, PANEL_TITLE, at(24, 20, 148, 32, dpi), fonts(w)[1], ON_RED, 0)
     let logo = at(34, 384, 112, 112, dpi)
     let size = logo.right - logo.left
     let icon = Win.load_image(Win.get_module_handle(0), 1, 1, size, size, 0)
@@ -454,7 +452,7 @@ priv fn paint_item(w: u64, d: DrawItem) needs { Win } {
         let lit = hot || d.state & ODS_PRESSED != 0
         fill(dc, r, if !lit { PAPER } else if id == ID_CLOSE { ACCENT } else { LINE })
         let icons = Win.create_font(-px(10, dpi), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, wide("Segoe MDL2 Assets"))
-        draw_text(dc, if id == ID_CLOSE { "\u{e8bb}" } else { "\u{e921}" }, r, icons, if lit && id == ID_CLOSE { CARD } else { INK }, DT_CENTER)
+        draw_text(dc, if id == ID_CLOSE { "\u{e8bb}" } else { "\u{e921}" }, r, icons, if lit && id == ID_CLOSE { ON_RED } else { INK }, DT_CENTER)
         let _ = Win.select_object(dc, font)
         let _ = Win.delete_object(icons)
         return
@@ -472,9 +470,9 @@ priv fn paint_item(w: u64, d: DrawItem) needs { Win } {
         draw_text(dc, control_text(id), Rect { left: r.left + px(22, dpi), ..r }, font, INK, 0)
     } else if id >= ID_NAV {
         let picked = id - ID_NAV == view(w).page
-        let back = if picked { SIDE_PICKED } else if hot { mix(SIDE, SIDE_PICKED, 0.45) } else { SIDE }
+        let back = if picked { SIDE_PICKED } else if hot { mix(shade(SIDE), shade(SIDE_PICKED), 0.45) } else { SIDE }
         draw_box(dc, r, px(8, dpi), back, back, SIDE)
-        draw_text(dc, control_text(id), Rect { left: r.left + px(12, dpi), ..r }, font, if picked { CARD } else { SIDE_TEXT }, 0)
+        draw_text(dc, control_text(id), Rect { left: r.left + px(12, dpi), ..r }, font, if picked { ON_RED } else { SIDE_TEXT }, 0)
     } else if id == IDOK || id == IDCANCEL || (id >= ID_ADD_MACRO && id <= ID_PICK_APP) {
         let pressed = d.state & ODS_PRESSED != 0
         let inside = if id == IDOK {
@@ -488,7 +486,7 @@ priv fn paint_item(w: u64, d: DrawItem) needs { Win } {
         }
         draw_box(dc, r, px(8, dpi), inside, if id == IDOK { inside } else { LINE }, PAPER)
         let name = if id == ID_ADD_MACRO && macro_row(w, get_text(w, ID_KEY)) >= 0 { "Sửa" } else { control_text(id) }
-        draw_text(dc, name, r, font, if id == IDOK { CARD } else { INK }, DT_CENTER)
+        draw_text(dc, name, r, font, if id == IDOK { ON_RED } else { INK }, DT_CENTER)
     } else {
         fill(dc, r, CARD)
         let r = Rect { left: r.left + px(8, dpi), right: r.right - px(8, dpi), ..r }
@@ -496,7 +494,7 @@ priv fn paint_item(w: u64, d: DrawItem) needs { Win } {
             draw_label(dc, Rect { right: r.right - px(110, dpi), ..r }, control_text(id), note(w, id), font, dpi)
         }
         if id == ID_GAMES_ROW {
-            draw_text(dc, if view(w).games_open { "Ẩn danh sách" } else { "Xem danh sách" }, r, font, if hot { ACCENT_DOWN } else { ACCENT }, DT_RIGHT)
+            draw_text(dc, if view(w).games_open { "Ẩn danh sách" } else { "Xem danh sách" }, r, font, if hot { LINK_DOWN } else { LINK }, DT_RIGHT)
         } else {
             draw_switch(dc, r, is_on(w, id), hot, CARD, dpi)
         }
@@ -540,7 +538,7 @@ pub fn open_panel() needs { Win, Procs, std.sys.Env, std.sys.Fs } {
     let _ = Win.get_cursor_pos(mut p)
     let w = Win.create_window(WS_EX_COMPOSITED, wide(DIALOG_CLASS), wide(PANEL_TITLE), PANEL_STYLE, p.x, p.y, 0, 0, 0, 0, module, 0)
     if w == 0 { return }
-    round_corners(w)
+    dress_window(w)
     for c in CONTROLS {
         let _ = Win.create_window(0, wide(c.class), wide(c.text), c.style, 0, 0, 0, 0, w, c.id.to_u64(), module, 0)
     }
@@ -865,15 +863,21 @@ pub fn panel_proc(w: u64, msg: u32, wp: u64, lp: i64) -> i64 {
                 return 1
             }
             WM_CTLCOLOREDIT | WM_CTLCOLORLISTBOX => {
-                let _ = Win.set_text_color(wp, colorref(INK))
+                let _ = Win.set_text_color(wp, colorref(shade(INK)))
+                let _ = Win.set_bk_color(wp, colorref(shade(CARD)))
                 return brush(wp, CARD).to_i64()
             }
             WM_CTLCOLORSTATIC => {
                 let _ = Win.set_bk_mode(wp, 1)
-                let _ = Win.set_text_color(wp, colorref(INK))
+                let _ = Win.set_text_color(wp, colorref(shade(INK)))
                 return brush(wp, PAPER).to_i64()
             }
             WM_REFRESH => name_switches(w),
+            // Windows may have switched between light and dark.
+            WM_SETTINGCHANGE => {
+                dress_window(w)
+                let _ = Win.redraw(w, 0, 0, 0x185)
+            }
             WM_DPICHANGED => {
                 set_fonts(w)
                 resize(w)

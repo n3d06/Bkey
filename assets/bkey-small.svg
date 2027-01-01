@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="32 32 960 960"><defs>
+<linearGradient id="l" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#303034"/><stop offset=".6" stop-color="#45454a"/><stop offset="1" stop-color="#2c2c30"/></linearGradient>
+<linearGradient id="r" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#2a2a2e"/><stop offset=".45" stop-color="#414146"/><stop offset="1" stop-color="#323236"/></linearGradient>
+<linearGradient id="b" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#101012"/><stop offset="1" stop-color="#1d1d20"/></linearGradient>
+<linearGradient id="t" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#141416"/><stop offset="1" stop-color="#1f1f22"/></linearGradient>
+<linearGradient id="e" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#5e5e65"/><stop offset=".25" stop-color="#38383d"/><stop offset=".85" stop-color="#3a3a3f"/><stop offset="1" stop-color="#3e3e43"/></linearGradient>
+<filter id="s" color-interpolation-filters="sRGB" x="-.1" y="-.1" width="1.2" height="1.2"><feGaussianBlur stdDeviation="11"/></filter><filter id="s2" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="3"/></filter>
+<clipPath id="c"><rect x="32" y="32" width="960" height="960" rx="98"/></clipPath></defs>
+<g clip-path="url(#c)"><rect x="32" y="32" width="960" height="960" fill="#3a3a3f"/><g filter="url(#s)">
+<path d="M-40-40H240L215 790L-40 1064Z" fill="url(#l)"/><path d="M1064-40H784L809 790L1064 1064Z" fill="url(#r)"/>
+<path d="M-40 1064L215 790H809L1064 1064Z" fill="url(#b)"/><path d="M130-40H894L800 70H224Z" fill="#505056"/></g></g>
+<rect x="192" y="54" width="640" height="772" rx="72" fill="url(#t)" stroke="url(#e)" stroke-width="6" filter="url(#s2)"/>
+<path transform="translate(512 440) scale(1.4) translate(-512 -428)" d="M512 200C480 270 368 392 368 512A144 144 0 0 0 656 512C656 392 544 270 512 200Z" fill="#e0101f"/></svg>

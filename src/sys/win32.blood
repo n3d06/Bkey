@@ -153,6 +153,7 @@ pub extern service Win {
     fn send_input(n: u32, @ptr inputs: [Input], size: i32) -> u32 = "SendInput"
     fn send_message(w: u64, msg: u32, wp: u64, lp: i64) -> i64 = "SendMessageW"
     fn send_text(w: u64, msg: u32, wp: u64, @ptr text: [u16]) -> i64 = "SendMessageW"
+    fn set_bk_color(dc: u64, color: u32) -> u32 = "SetBkColor"
     fn set_bk_mode(dc: u64, mode: i32) -> i32 = "SetBkMode"
     fn set_capture(w: u64) -> u64 = "SetCapture"
     fn set_dc_brush_color(dc: u64, color: u32) -> u32 = "SetDCBrushColor"

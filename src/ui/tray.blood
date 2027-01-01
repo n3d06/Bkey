@@ -30,7 +30,7 @@ priv fn show_icon(w: u64, enabled: bool, excluded: bool, msg: u32) needs { Win }
     })
     for i in 0..text.len() { tip[i] = text[i] }
     let size = Win.get_system_metrics(SM_CXSMICON)
-    let light = reg_dword("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "SystemUsesLightTheme", 0) != 0
+    let light = reg_dword(THEME_KEY, "SystemUsesLightTheme", 0) != 0
     let pixels = draw_letter(on, size.to_u64(), if light { 0 } else { 255 })
     let mask: Vec<u8> = Vec.filled(size.to_u64() * size.to_u64(), 0)
     let icon = Win.create_icon(Win.get_module_handle(0), size, size, 1, 32, mask, pixels)

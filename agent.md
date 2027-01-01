@@ -12,7 +12,7 @@ blood test --engine native --release    # chạy test
 
 ```
 package.blood      tên, phiên bản, icon, các hàm Win32 được gọi
-assets/            icon của exe; sửa bkey.svg thì xuất lại bkey.ico
+assets/            icon của exe; bkey-small.svg cho cỡ 48 trở xuống; sửa SVG thì xuất lại bkey.ico và installer/logo.png
 build.ps1          kiểm tra, test, build, đóng gói
 installer/         bộ cài Inno Setup
 src/

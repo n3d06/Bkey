@@ -1,4 +1,4 @@
-/// Drawing for the settings window. Colors are 0xRRGGBB.
+/// Drawing for the settings window. Colors are 0xRRGGBB, named by their light value; `shade` turns them dark.
 namespace bkey
 
 priv const SIDE: u32 = 0xB0152D
@@ -6,6 +6,11 @@ priv const SIDE_PICKED: u32 = 0x8A0F22
 priv const SIDE_TEXT: u32 = 0xFFE3DD
 priv const ACCENT: u32 = 0xC81B35
 priv const ACCENT_DOWN: u32 = 0x9E1429
+/// Accent as text.
+priv const LINK: u32 = 0xC4142F
+priv const LINK_DOWN: u32 = 0x961126
+/// Text and knobs on red, white in both themes.
+priv const ON_RED: u32 = 0xFFFAF8
 priv const BLOOD: u32 = 0xB8102A
 priv const BLOOD_RIM: u32 = 0x7A0A1A
 priv const PAPER: u32 = 0xFBF7F4
@@ -22,12 +27,37 @@ priv const DT_CENTER: u32 = 1
 priv const DT_RIGHT: u32 = 2
 priv const DC_BRUSH: i32 = 18
 
+/// The same color in the dark theme. Colors that are not listed stay.
+pub fn dark_color(c: u32) -> u32 {
+    match c {
+        SIDE => 0x7F1021
+        SIDE_PICKED => 0x5A0A17
+        LINK => 0xFF8088
+        LINK_DOWN => 0xFFB0B4
+        PAPER => 0x1C1516
+        CARD => 0x281E20
+        LINE => 0x433235
+        INK => 0xF3E7E4
+        MUTED => 0xB39E9C
+        HOVER => 0x35282A
+        PICKED => 0x4A2329
+        THUMB => 0x7A4A4F
+        OFF => 0x6E5B5C
+        _ => c
+    }
+}
+
+/// Follows the app mode of Windows.
+priv fn is_dark() -> bool needs { Win } { reg_dword(THEME_KEY, "AppsUseLightTheme", 1) == 0 }
+
+priv fn shade(c: u32) -> u32 needs { Win } { if is_dark() { dark_color(c) } else { c } }
+
 /// Win32 wants blue and red swapped.
 priv fn colorref(c: u32) -> u32 { (c & 0xFF) << 16 | (c & 0xFF00) | c >> 16 }
 
 /// The stock brush in this color, so nothing has to be freed.
 priv fn brush(dc: u64, c: u32) -> u64 needs { Win } {
-    let _ = Win.set_dc_brush_color(dc, colorref(c))
+    let _ = Win.set_dc_brush_color(dc, colorref(shade(c)))
     Win.get_stock_object(DC_BRUSH)
 }
 
@@ -74,7 +104,7 @@ priv fn draw_pixels(dc: u64, x: i32, y: i32, w: i32, h: i32, pixels: Vec<u32>) n
 priv fn draw_box(dc: u64, r: Rect, radius: i32, inside: u32, border: u32, behind: u32) needs { Win } {
     let (w, h) = (r.right - r.left, r.bottom - r.top)
     if w <= 0 || h <= 0 { return }
-    draw_pixels(dc, r.left, r.top, w, h, round_box(w, h, radius.to_f64(), inside, border, behind))
+    draw_pixels(dc, r.left, r.top, w, h, round_box(w, h, radius.to_f64(), shade(inside), shade(border), shade(behind)))
 }
 
 @derive(Copy)
@@ -100,7 +130,7 @@ priv fn close_buffer(screen: u64, r: Rect, b: Buffer) needs { Win } {
 priv fn draw_text(dc: u64, s: str, r: Rect, font: u64, color: u32, align: u32) needs { Win } {
     let _ = Win.select_object(dc, font)
     let _ = Win.set_bk_mode(dc, 1)
-    let _ = Win.set_text_color(dc, colorref(color))
+    let _ = Win.set_text_color(dc, colorref(shade(color)))
     let box = r
     let _ = Win.draw_text(dc, wide(s), -1, mut box, DT_LINE | align)
 }
@@ -142,20 +172,21 @@ priv fn draw_stain(dc: u64, r: Rect, s: str, dpi: i32) needs { Win } {
     let scale = dpi.to_f64() / 96.0
     let smear = size.right.to_f64() / scale + 28.0
     let (w, h) = (((smear + 16.0) * scale).to_i32(), r.bottom - r.top)
+    let paper = shade(PAPER)
     let pixels: Vec<u32> = []
     for y in 0..h {
         for x in 0..w {
             let d = stain((x.to_f64() + 0.5) / scale, (y.to_f64() + 0.5) / scale, smear) * scale
             // Blood dries darker at the rim.
             let red = mix(BLOOD, BLOOD_RIM, clamp01(1.0 + d / (1.8 * scale)) * 0.7)
-            pixels.push(mix(PAPER, red, clamp01(0.5 - d)))
+            pixels.push(mix(paper, red, clamp01(0.5 - d)))
         }
     }
     draw_pixels(dc, r.left, r.top, w, h, pixels)
     let body = Rect { left: r.left + px(8, dpi), top: r.top + px(4, dpi), right: r.left + px(8, dpi) + (smear * scale).to_i32(), bottom: r.top + px(38, dpi) }
     // A shadow lifts the letters off the red.
     draw_text(dc, text, Rect { left: body.left + px(2, dpi), top: body.top + px(2, dpi), ..body }, font, BLOOD_RIM, DT_CENTER)
-    draw_text(dc, text, body, font, CARD, DT_CENTER)
+    draw_text(dc, text, body, font, ON_RED, DT_CENTER)
     let _ = Win.select_object(dc, Win.get_stock_object(17))
     let _ = Win.delete_object(font)
 }
@@ -164,10 +195,10 @@ priv fn draw_switch(dc: u64, r: Rect, on: bool, hot: bool, behind: u32, dpi: i32
     let (w, h, gap) = (px(36, dpi), px(20, dpi), px(3, dpi))
     let (x, y) = (r.right - w, (r.top + r.bottom - h) / 2)
     let color = if on { ACCENT } else { OFF }
-    let track = if hot { mix(color, INK, 0.2) } else { color }
+    let track = if hot { mix(shade(color), shade(INK), 0.2) } else { color }
     draw_box(dc, rect(x, y, w, h), h / 2, track, track, behind)
     let knob = h - gap * 2
-    draw_box(dc, rect(if on { x + w - gap - knob } else { x + gap }, y + gap, knob, knob), knob / 2, CARD, CARD, track)
+    draw_box(dc, rect(if on { x + w - gap - knob } else { x + gap }, y + gap, knob, knob), knob / 2, ON_RED, ON_RED, track)
 }
 
 /// Windows' own checkbox, with the system accent color turned red.
@@ -177,8 +208,17 @@ priv fn draw_tick(w: u64, dc: u64, r: Rect, on: bool, dpi: i32) needs { Win } {
     let size = Size { cx: px(13, dpi), cy: px(13, dpi) }
     let _ = Win.theme_part_size(theme, dc, 3, state, 0, 1, mut size)
     let b = rect(r.left + px(4, dpi), (r.top + r.bottom - size.cy) / 2, size.cx, size.cy)
-    if theme == 0 {
-        draw_box(dc, b, px(3, dpi), if on { ACCENT } else { CARD }, INK, CARD)
+    // The tint below needs the white box of the light theme.
+    if theme == 0 || is_dark() {
+        draw_box(dc, b, px(3, dpi), if on { ACCENT } else { CARD }, if on { ACCENT } else { MUTED }, CARD)
+        if on {
+            let old = Win.select_object(dc, Win.get_stock_object(17))
+            let icons = Win.create_font(-px(10, dpi), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, wide("Segoe MDL2 Assets"))
+            draw_text(dc, "\u{e73e}", b, icons, ON_RED, DT_CENTER)
+            let _ = Win.select_object(dc, old)
+            let _ = Win.delete_object(icons)
+        }
+        let _ = if theme != 0 { Win.close_theme(theme) } else { 0 }
         return
     }
     let _ = Win.draw_theme(theme, dc, 3, state, b, 0)

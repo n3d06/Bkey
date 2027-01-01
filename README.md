@@ -7,6 +7,7 @@ Bộ gõ tiếng Việt gọn nhẹ cho Windows 10/11: gõ Telex, ra Unicode. Vi
 - Gõ tắt
 - Tự tắt khi chơi game và trong ứng dụng bạn chọn
 - `Ctrl + Shift` để bật tắt, `Shift + Alt` để trả từ về phím đã gõ (`ủe` về `user`)
+- Giao diện sáng hoặc tối theo Windows
 - Không ghi phím bấm ra file, không kết nối mạng
 
 ## Cài đặt

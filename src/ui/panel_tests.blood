@@ -43,6 +43,13 @@ test "tint keeps white and the shape" {
     assert p[2] != CARD && p[2] != ACCENT
 }
 
+test "dark colors" {
+    let all = [SIDE, SIDE_PICKED, LINK, LINK_DOWN, PAPER, CARD, LINE, INK, MUTED, HOVER, PICKED, THUMB, OFF]
+    // Shading twice must not change a color again.
+    for c in all { assert dark_color(c) != c && dark_color(dark_color(c)) == dark_color(c) }
+    for c in [ACCENT, ACCENT_DOWN, ON_RED, SIDE_TEXT, BLOOD] { assert dark_color(c) == c }
+}
+
 test "row cells" {
     assert row_cells(macro_line("vn", "Việt\r\nNam")) == ("vn", "Việt⏎Nam")
     assert row_cells("a\tb\tc") == ("a", "b\tc")
