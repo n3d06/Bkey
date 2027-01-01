@@ -1,5 +1,10 @@
 Bộ gõ tiếng Việt gọn nhẹ cho Windows 10/11 (64-bit): gõ Telex, ra Unicode. Viết bằng Blood.
 
+**Sửa trong bản này**
+- Phím phục hồi từ giờ đã chạy. Ở bản trước, bấm phím này không có tác dụng.
+- Phục hồi xong, xóa hết từ rồi gõ từ khác thì bỏ dấu lại bình thường.
+- Gõ nhầm rồi xóa lùi: dấu về đúng chỗ (`usert` xóa `t` ra `ủe`), và vẫn phục hồi được đúng phím đã gõ.
+
 **Có gì**
 - Gõ tắt, loại trừ ứng dụng, tự tắt khi chơi game.
 - Phím bật tắt (`Ctrl + Shift`) và phím phục hồi từ (`Shift + Alt`), đổi được.
