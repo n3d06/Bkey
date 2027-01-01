@@ -1,62 +1,61 @@
 # Bkey
 
-Bộ gõ tiếng Việt viết bằng Blood.
+Vietnamese input method (Telex in, Unicode out) for Windows, written in Blood. UI text and README are Vietnamese; code comments, this file and commit messages are English.
 
-Gõ Telex, ra Unicode. Cần [Blood](https://github.com/anomalyco/blood) 0.0.29, Clang 16+ kèm `lld-link`, và Visual Studio Build Tools. Blood còn pre-alpha: đổi phiên bản thì sửa cả `.github/workflows/build.yml`.
+Needs [Blood](https://github.com/anomalyco/blood) 0.0.29, Clang 16+ with `lld-link`, and Visual Studio Build Tools. Blood is pre-alpha: when changing its version, change `.github/workflows/build.yml` too.
 
 ```powershell
-blood check                             # kiểm tra nhanh
-blood test --engine native --release    # chạy test
-.\build.ps1                             # cả hai, rồi tạo exe, bản portable và bộ cài trong build\
+blood check                             # quick check
+blood test --engine native --release    # tests
+.\build.ps1                             # both, then exe, portable zip and installer in build\
 ```
 
 ```
-package.blood      tên, phiên bản, icon, các hàm Win32 được gọi
-assets/            icon của exe; bkey-small.svg cho cỡ 48 trở xuống; sửa SVG thì xuất lại bkey.ico và installer/logo.png
-build.ps1          kiểm tra, test, build, đóng gói
-installer/         bộ cài Inno Setup
+package.blood      name, version, icon, every Win32 function called
+assets/            exe icon; bkey-small.svg is for 48 px and below; after editing an SVG, export bkey.ico and installer/logo.png again
+installer/         Inno Setup
 src/
-  main.blood       khởi động, trạng thái chung, đổi cửa sổ
-  input/           từ phím đến chữ
-    telex.blood      tính chữ từ các phím đã gõ của từ
-    hotkey.blood     phím bật tắt và phím phục hồi từ
-    engine.blood     cho phím đi qua, thay bằng chữ, hay bật/tắt
-    keyboard.blood   hook bàn phím và gửi chữ
-  data/            dữ liệu người dùng
-    lists.blood      đọc gõ tắt và danh sách loại trừ
-    settings.blood   tùy chọn, đọc và lưu file
-  sys/             nói chuyện với Windows
-    win32.blood      khai báo Win32
-    registry.blood   đọc registry, danh sách game
-    process.blood    tìm exe của một cửa sổ
-    autostart.blood  quyền admin, khởi động cùng Windows
-  ui/              những gì nhìn thấy
-    panel.blood      bảng điều khiển
-    popup.blood      menu khay và hộp thông báo
-    paint.blood      màu và cách vẽ
-    tray.blood       icon khay
-    icon.blood       vẽ chữ V, E
+  main.blood       startup, shared state, foreground window changes
+  input/
+    telex.blood      word from the keys typed
+    hotkey.blood     toggle and restore hotkeys
+    engine.blood     pass a key, replace it with text, or toggle
+    keyboard.blood   keyboard hook, sending text
+  data/
+    lists.blood      parses macros and exclusions
+    settings.blood   options, reading and saving files
+  sys/
+    win32.blood      Win32 declarations
+    registry.blood   registry reads, game list
+    process.blood    exe of a window
+    autostart.blood  running as admin, starting with Windows
+  ui/
+    panel.blood      settings window
+    popup.blood      tray menu, message boxes
+    paint.blood      colors, drawing
+    tray.blood       tray icon, sounds
+    icon.blood       draws the V and E letters
 ```
 
-Test của `x.blood` nằm cạnh nó, tên `x_tests.blood`. Mọi file dùng chung `namespace bkey`. Gọi thêm hàm Win32 thì khai báo trong `win32.blood` và thêm tên vào `package.blood`.
+- Tests of `x.blood` are in `x_tests.blood` beside it. Every file shares `namespace bkey`.
+- A new Win32 function goes in both `win32.blood` and `package.blood`.
+- To keep keys from sticking in games, `input/engine.blood` must never block a key release, replace a held key, or hold back a real key to replay it. `input/engine_tests.blood` checks this.
+- Bkey restarts itself as admin. Windows drops messages from normal apps unless `main.blood` allows them.
+- Starting with Windows is a scheduled task, or the Run key without admin rights.
 
-Phím bật tắt và phím phục hồi từ chọn được trong bảng điều khiển, mặc định Ctrl+Shift và Shift+Alt.
+## User data
 
-Để game không bị kẹt phím, `input/engine.blood` không được chặn phím nhả, không được thay phím đang giữ, và không giữ phím thật lại để phát sau. `input/engine_tests.blood` kiểm tra việc này.
+In `%APPDATA%\gotiengviet`, read again on every foreground change. Options are in `HKCU\Software\gotiengviet`.
 
-## Danh sách
+- `macro.txt`: lines like `vn - Việt Nam`. Keys are letters only, `⏎` is a line break. Variables like `%dd/MM%` are not expanded.
+- `exclude.txt`: one exe per line. Lines with `| title` are ignored.
+- `typed_games.txt`: games where typing stays on. Other games Windows recognizes turn it off.
+- The settings window hides `#` lines and unreadable macros, but keeps them when saving.
 
-Nằm trong `%APPDATA%\gotiengviet`, đọc lại mỗi khi đổi cửa sổ.
+## Release
 
-- `macro.txt`: mỗi dòng `vn - Việt Nam`. Chữ tắt chỉ gồm chữ cái. `⏎` là xuống dòng. Biến như `%dd/MM%` chưa được tính.
-- Bảng điều khiển không hiện các dòng bắt đầu bằng `#` và dòng gõ tắt không đọc được, nhưng vẫn giữ chúng khi lưu.
-- `exclude.txt`: mỗi dòng một file exe. Dòng có `| tiêu đề` bị bỏ qua.
-- Game do Windows nhận ra thì tự tắt. Muốn vẫn gõ trong game nào thì bỏ dấu game đó trong bảng điều khiển, tên exe được lưu vào `typed_games.txt`.
+1. Change `version` in `package.blood` and `.github/release-notes.md` (Vietnamese).
+2. Commit, push, wait for GitHub Actions.
+3. `git tag -f latest`, then `git push -f origin latest`. There is one tag and one release, replaced each time. A `-` in `version` marks a prerelease.
 
-## Phát hành
-
-1. Sửa `version` trong `package.blood` và nội dung `.github/release-notes.md`.
-2. Commit, đợi GitHub Actions xanh.
-3. `git tag -f latest`, rồi `git push -f origin latest`. Chỉ có một tag và một bản phát hành: Actions build lại và thay bản cũ. `version` có dấu `-` là bản thử.
-
-Exe cần `vcruntime140.dll`, nên bộ cài và bản portable luôn kèm file này.
+The exe needs `vcruntime140.dll`, so the installer and the zip include it.
