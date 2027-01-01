@@ -1,0 +1,116 @@
+namespace bkey
+
+priv fn utf16(s: str) -> Vec<u16> {
+    let out: Vec<u16> = []
+    for c in s.chars() {
+        let u: u32 = c
+        out.push(u.to_u16())
+    }
+    out
+}
+
+/// `<` is Backspace.
+priv fn type_key(mut w: Word, mut field: Vec<u16>, k: u8) {
+    let letter = (k >= 'a' && k <= 'z') || (k >= 'A' && k <= 'Z')
+    let edit: Option<Edit> = if letter { w.key(k) } else { .None }
+    match edit {
+        .Some(e) => {
+            assert e.backspaces <= field.len()
+            field.truncate(field.len() - e.backspaces)
+            for u in e.text { field.push(u) }
+        }
+        .None => {
+            if k != '<' {
+                field.push(k.to_u16())
+                if !letter { w.end() }
+            } else {
+                w.backspace()
+                if !field.is_empty() { field.truncate(field.len() - 1) }
+            }
+        }
+    }
+}
+
+priv fn typed(style: Style, input: str) -> Vec<u16> {
+    let w = Word { style }
+    let field: Vec<u16> = []
+    for i in 0..input.len() { type_key(mut w, mut field, input.byte(i)) }
+    field
+}
+
+priv fn check(style: Style, cases: [(str, str)]) needs { std.test.Asserts } {
+    for c in cases { std.test.assert_eq(c.0, typed(style, c.0), utf16(c.1)) }
+}
+
+test "telex" {
+    check(Style {}, [
+        ("aa", "â"), ("aw", "ă"), ("ow", "ơ"), ("uw", "ư"), ("ee", "ê"), ("oo", "ô"), ("dd", "đ"), ("w", "w"),
+        ("as", "á"), ("af", "à"), ("ar", "ả"), ("ax", "ã"), ("aj", "ạ"), ("asz", "a"), ("asf", "à"), ("z", "z"),
+        ("az", "az"), ("ass", "as"), ("aff", "af"), ("aaa", "aa"), ("aww", "aw"), ("ooo", "oo"), ("ddd", "dd"),
+        ("ww", "ww"), ("uww", "uw"), ("asss", "ass"), ("awa", "â"), ("quoocs", "quốc"), ("tieengs", "tiếng"),
+        ("tuooir", "tuổi"), ("hoaf", "hoà"), ("khoer", "khoẻ"), ("thuys", "thuý"), ("hoanf", "hoàn"),
+        ("toans", "toán"), ("huynhf", "huỳnh"), ("nguowif", "người"), ("dduowngf", "đường"),
+        ("dduwowcj", "được"), ("vieetj", "việt"), ("gias", "giá"), ("gif", "gì"), ("ginf", "gìn"),
+        ("quas", "quá"), ("quys", "quý"), ("muaw", "mưa"), ("muas", "múa"), ("mias", "mía"), ("cuar", "của"),
+        ("quar", "quả"), ("giuwax", "giữa"), ("hoawcj", "hoặc"), ("khuyeen", "khuyên"), ("chuyeenj", "chuyện"),
+        ("khuyur", "khuỷu"), ("ngoaif", "ngoài"), ("xoays", "xoáy"), ("tw", "tw"), ("tuw", "tư"),
+        ("www", "www"), ("windows", "windows"), ("tooi", "tôi"), ("toois", "tối"), ("muoons", "muốn"),
+        ("nghieeng", "nghiêng"), ("ddi", "đi"), ("yeeu", "yêu"), ("yeeus", "yếu"), ("huwu", "hưu"),
+        ("huwuu", "hưuu"), ("thuee", "thuê"), ("hueej", "huệ"), ("dduwowng", "đương"), ("duowng", "dương"),
+        ("thuowr", "thuở"), ("huow", "huơ"), ("huoww", "huow"), ("thuowng", "thương"), ("thuowr<", "thu"),
+        ("nguowif<", "ngườ"), ("muowno", "muôn"), ("buwowms", "bướm"), ("ruwowuj", "rượu"), ("khuyas", "khuýa"),
+        ("ngoeof", "ngoèo"), ("xooong", "xoong"), ("xoong", "xông"), ("tuoon", "tuôn"), ("khuaay", "khuây"),
+        ("quaay", "quây"), ("tuaan", "tuân"), ("tiengse", "tiếng"), ("tieesng", "tiếng"), ("tana", "tân"),
+        ("nguoiwf", "người"), ("dduongwf", "đường"), ("did", "đi"), ("dongd", "đong"), ("duongwfd", "đường"),
+        ("dieend", "điên"), ("Did", "Đi"), ("DID", "ĐI"), ("didd", "did"), ("dids", "đí"), ("VIEETJ", "VIỆT"),
+        ("Vieetj", "Việt"), ("DDaay", "Đây"), ("Ddi", "Đi"), ("AA", "Â"), ("Aa", "Â"), ("NGUOWIF", "NGƯỜI"),
+        ("W", "W"), ("as as", "á á"), ("Vieetj Nam", "Việt Nam"), ("tieengs Vieetj.", "tiếng Việt."),
+        ("a1s", "a1s"), ("fix", "fix"), ("jazz", "jazz"), ("class", "class"), ("print", "print"),
+        ("tieengs<", "tiến"), ("as<", ""), ("tas<a", "ta"), ("tas<", "t"), ("vieetj<<t", "vit"),
+        ("vieetj<t", "việt"), ("dd<dd", "đ"), ("quoocs<", "quố"), ("quoocs<<", "qu"), ("quoocs<<oocs", "quốc"),
+        ("aa<", ""), ("ass<", "a"), ("hoaf<", "ho"), ("tieengs<<<<", "t"), ("ab<<<<", ""), ("bawts <j", "bặt"),
+        ("bawts <f", "bắtf"), ("catf", "catf"), ("sachr", "sachr"), ("cats", "cát"), ("catj", "cạt"),
+        ("cafcf", "cacf"), ("metro", "metro"), ("matrix", "matrix"), ("patrol", "patrol"), ("retro", "retro"),
+        ("vieet <j", "việt"), ("as  <<s", "as"), ("as b<<s", "as"), ("tieengs Vieetj<<<<<< <j", "tiện"),
+        ("hoa. <<f", "hoà"), ("as <a", "ấ"), ("as < f", "á f"), ("ddi <<<d", "d"), ("bawts <<", "bắ"),
+    ])
+}
+
+test "old tone" {
+    check(Style { old_tone: true }, [
+        ("hoaf", "hòa"), ("khoer", "khỏe"), ("thuys", "thúy"), ("hoafn", "hoàn"), ("tuys", "túy"),
+    ])
+}
+
+test "lone w" {
+    check(Style { lone_w: true }, [
+        ("w", "ư"), ("ww", "w"), ("tw", "tư"), ("W", "Ư"), ("tws", "tứ"),
+    ])
+}
+@overflow(wrap)
+priv fn next_random(x: u32) -> u32 {
+    let a = x ^ (x << 13)
+    let b = a ^ (a >> 17)
+    b ^ (b << 5)
+}
+
+/// The field always ends with the word the engine remembers.
+priv fn fuzz(style: Style) {
+    let keys = "aeiouydwsfrxjzqgnhtcmpAEOUWDS<<< .1"
+    let w = Word { style }
+    let field: Vec<u16> = []
+    let rng: u32 = 12345
+    for step in 0..200000u64 {
+        rng = next_random(rng)
+        if field.len() > 1000 {
+            field.clear()
+            w.reset()
+        }
+        type_key(mut w, mut field, keys.byte(rng.to_u64() % keys.len()))
+        let word = compose(w.keys, style)
+        assert w.lost || (field.len() >= word.len() && field[field.len() - word.len()..field.len()] == word.view_of())
+    }
+}
+
+test "fuzz new tone" { fuzz(Style {}) }
+test "fuzz old tone and lone w" { fuzz(Style { old_tone: true, lone_w: true }) }

@@ -1,0 +1,58 @@
+namespace bkey
+
+test "macro lines" {
+    let cases = [
+        ("ab  một hai  ", "ab", "một hai"), ("cd\tba bốn", "cd", "ba bốn"), ("Ko - không ", "ko", "không"),
+        ("gh: gi hai", "gh", "gi hai"), ("ij=i j", "ij", "i j"), ("mn -5 do", "mn", "-5 do"), ("ko||không", "ko", "không"),
+        ("web - a.b|c=d", "web", "a.b|c=d"), ("x - a⏎b", "x", "a\nb"), ("x - -", "x", "-"),
+    ]
+    for c in cases {
+        let .Some(m) = parse_macro(c.0) else {
+            std.test.fail_msg(c.0)
+            return
+        }
+        std.test.assert_eq(c.0, m.key, c.1)
+        std.test.assert_eq(c.0, m.text, c.2)
+    }
+    for bad in ["ef", "op -", "ab -"] { assert parse_macro(bad).is_none() }
+}
+
+test "macro case" {
+    let list = parse_macros("\u{feff}# note\r\nweb online-fix.me\r\nđc - được")
+    let cases = [("web", "online-fix.me"), ("Web", "Online-fix.me"), ("WEB", "ONLINE-FIX.ME"), ("Đc", "Được")]
+    for c in cases { assert expand(list, c.0) == Option.Some(c.1.clone()) }
+    assert expand(list, "we").is_none()
+}
+
+test "exclude lines" {
+    let want: Vec<str> = ["code.exe", "game.exe"]
+    assert parse_exes("# x\r\nCode\r\n\"C:\\Games\\Game.EXE\"\r\na.exe | *title*\r\n") == want
+}
+
+test "letters differ and stay inside the icon" {
+    for size in [16u64, 20, 24, 32] {
+        let (v, e) = (draw_letter(true, size, 255), draw_letter(false, size, 255))
+        assert v.len() == size * size * 4 && v != e
+        for x in 0..size { assert v[x * 4 + 3] == 0 && e[x * 4 + 3] == 0 }
+    }
+}
+
+test "ticking games" {
+    let old: Vec<str> = ["gone.exe", "a.exe"]
+    assert typed_games(old, [("A.exe", false), ("b.exe", true)]) == old
+    let want: Vec<str> = ["gone.exe", "b.exe"]
+    assert typed_games(old, [("A.exe", true), ("B.exe", false)]) == want
+}
+
+test "game folder" {
+    assert game_folder("D:\\Steam\\steamapps\\common\\Left 4 Dead 2\\bin\\left4dead2.exe") == "Left 4 Dead 2"
+    assert game_folder("C:\\Riot\\game.exe") == "C:\\Riot\\"
+}
+
+test "names typed by hand" {
+    assert exe_name(" \"C:\\x\\Code.EXE\" ") == "code.exe"
+    assert exe_name("code") == "code.exe"
+    assert exe_name("  ") == ""
+    assert is_macro_key("vn") && is_macro_key("đc")
+    assert !is_macro_key("") && !is_macro_key("a b") && !is_macro_key("h2o")
+}

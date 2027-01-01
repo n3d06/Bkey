@@ -1,0 +1,202 @@
+/// The tray menu and the message boxes, drawn like the settings window.
+namespace bkey
+
+priv const IDYES: i32 = 6
+priv const IDNO: i32 = 7
+/// Lower ids are buttons of a message, higher ones menu items.
+priv const ID_MENU: i32 = 100
+priv const ID_TOGGLE: i32 = 101
+priv const ID_PANEL: i32 = 102
+priv const ID_QUIT: i32 = 103
+priv const WM_ACTIVATE: u32 = 0x0006
+priv const WS_POPUP: u32 = 0x8200_0000
+/// On top and not in the taskbar.
+priv const WS_EX_MENU: u32 = 0x88
+priv const MENU_W: i32 = 236
+priv const MESSAGE_W: i32 = 400
+
+/// The title holds the text, GWLP_USERDATA the picked id.
+priv fn open_popup(owner: u64, ex: u32, text: str, near: Point) -> u64 needs { Win } {
+    let w = Win.create_window(ex, wide(DIALOG_CLASS), wide(text), WS_POPUP, near.x, near.y, 0, 0, owner, 0, Win.get_module_handle(0), 0)
+    let round: u32 = 2
+    let _ = Win.set_window_attribute(w, 33, mut round, 4)
+    let line = colorref(LINE)
+    let _ = Win.set_window_attribute(w, 34, mut line, 4)
+    w
+}
+
+priv fn add_button(w: u64, id: i32, text: str, r: Rect, font: u64) needs { Win } {
+    let b = Win.create_window(0, wide("Button"), wide(text), DRAWN, r.left, r.top, r.right - r.left, r.bottom - r.top, w, id.to_u64(), Win.get_module_handle(0), 0)
+    let _ = Win.send_message(b, WM_SETFONT, font, 0)
+}
+
+priv fn ui_font(size: i32, weight: i32, dpi: i32) -> u64 needs { Win } {
+    Win.create_font(-px(size, dpi), 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 5, 0, wide("Segoe UI"))
+}
+
+/// Runs until something is picked. IDCANCEL for Esc, or a click outside the menu.
+priv fn run_popup(w: u64, owner: u64, font: u64) -> i32 needs { Win, Procs } {
+    let _ = Win.set_window_long_ptr(w, GWLP_WNDPROC, Procs.popup().raw().to_i64())
+    if owner != 0 { let _ = Win.enable_window(owner, 0) }
+    let _ = Win.show_window(w, 5)
+    let _ = Win.set_foreground_window(w)
+    let msg = Msg { hwnd: 0, message: 0, wp: 0, lp: 0, time: 0, x: 0, y: 0, private: 0 }
+    // Closing the owner destroys the popup too.
+    while Win.is_window(w) != 0 && Win.get_window_long_ptr(w, GWLP_USERDATA) == 0 {
+        if Win.get_message(mut msg, 0, 0, 0) <= 0 {
+            // Quit belongs to the main loop.
+            Win.post_quit_message(0)
+            break
+        }
+        if Win.is_dialog_message(w, msg) == 0 { let _ = Win.dispatch_message(msg) }
+    }
+    let picked = Win.get_window_long_ptr(w, GWLP_USERDATA).to_i32()
+    // Enabled before the popup goes, or Windows activates some other app.
+    if owner != 0 { let _ = Win.enable_window(owner, 1) }
+    let _ = Win.destroy_window(w)
+    let _ = Win.delete_object(font)
+    if picked == 0 { IDCANCEL } else { picked }
+}
+
+pub fn show_menu() -> i32 needs { Win, Procs } {
+    let p = Point { x: 0, y: 0 }
+    let _ = Win.get_cursor_pos(mut p)
+    let w = open_popup(0, WS_EX_MENU, "", p)
+    let dpi = Win.get_dpi_for_window(w).to_i32()
+    let font = ui_font(13, 400, dpi)
+    add_button(w, ID_TOGGLE, "Gõ tiếng Việt", at(6, 6, MENU_W - 12, 36, dpi), font)
+    add_button(w, ID_PANEL, "Bảng điều khiển", at(6, 42, MENU_W - 12, 36, dpi), font)
+    add_button(w, ID_QUIT, "Thoát", at(6, 87, MENU_W - 12, 36, dpi), font)
+    let (width, height) = (px(MENU_W, dpi), px(129, dpi))
+    let work = work_area(p)
+    let x = std.num.max(work.left, std.num.min(p.x, work.right - width))
+    let y = if p.y - height >= work.top { p.y - height } else { p.y }
+    let _ = Win.set_window_pos(w, 0, x, y, width, height, 0x14)
+    run_popup(w, 0, font)
+}
+
+/// A heading, a text, and the buttons from left to right; the first is the main one.
+pub fn ask(owner: u64, heading: str, text: str, buttons: [(i32, str)]) -> i32 needs { Win, Procs } {
+    let p = Point { x: 0, y: 0 }
+    let _ = Win.get_cursor_pos(mut p)
+    let w = open_popup(owner, if owner == 0 { WS_EX_MENU } else { 0 }, "$heading\n$text", p)
+    let dpi = Win.get_dpi_for_window(w).to_i32()
+    let font = ui_font(13, 400, dpi)
+    let screen = Win.get_dc(w)
+    let old = Win.select_object(screen, font)
+    let body = at(24, 58, MESSAGE_W - 48, 0, dpi)
+    let _ = Win.draw_text(screen, wide(text), -1, mut body, 0x0C10)
+    let _ = Win.select_object(screen, old)
+    let _ = Win.release_dc(w, screen)
+    let top = body.bottom + px(22, dpi)
+    let gap = px(8, dpi)
+    let button = px(104, dpi)
+    let x = px(MESSAGE_W - 24, dpi) - buttons.len().to_i32() * (button + gap) + gap
+    for b in buttons {
+        add_button(w, b.0, b.1, rect(x, top, button, px(34, dpi)), font)
+        x += button + gap
+    }
+    let (width, height) = (px(MESSAGE_W, dpi), top + px(34 + 22, dpi))
+    let _ = Win.set_window_pos(w, 0, 0, 0, width, height, 0x16)
+    center(w, p, owner)
+    run_popup(w, owner, font)
+}
+
+pub fn tell(owner: u64, heading: str, text: str) needs { Win, Procs } {
+    let _ = ask(owner, heading, text, [(IDYES, "Đã hiểu")])
+}
+
+priv fn draw_popup(w: u64, dc: u64) needs { Win } {
+    let dpi = Win.get_dpi_for_window(w).to_i32()
+    let r = rect(0, 0, 0, 0)
+    let _ = Win.get_client_rect(w, mut r)
+    fill(dc, r, CARD)
+    if Win.get_dlg_item(w, ID_TOGGLE) != 0 {
+        fill(dc, at(14, 82, MENU_W - 28, 1, dpi), LINE)
+        return
+    }
+    let len = Win.get_window_text_length(w)
+    let buf: Vec<u16> = Vec.filled(len.to_u64() + 1, 0)
+    let got = Win.get_window_text(w, mut buf, len + 1)
+    let all = std.sys.utf16_slice_to_utf8(buf[0..got.to_u64()]) ?? ""
+    let heading = all.split("\n")[0].clone()
+    let (big, font) = (ui_font(18, 600, dpi), ui_font(13, 400, dpi))
+    draw_text(dc, heading, at(24, 20, MESSAGE_W - 48, 30, dpi), big, INK, 0)
+    let _ = Win.select_object(dc, font)
+    let _ = Win.set_text_color(dc, colorref(MUTED))
+    let body = at(24, 58, MESSAGE_W - 48, 400, dpi)
+    let text = all[std.num.min(heading.len() + 1, all.len())..all.len()].clone()
+    let _ = Win.draw_text(dc, wide(text), -1, mut body, 0x0810)
+    let _ = Win.select_object(dc, Win.get_stock_object(17))
+    let _ = Win.delete_object(big)
+    let _ = Win.delete_object(font)
+}
+
+/// The mouse moves the focus, so one highlight serves mouse and keyboard.
+priv fn draw_button(w: u64, d: DrawItem) needs { Win } {
+    let dpi = Win.get_dpi_for_window(w).to_i32()
+    let (id, r, dc) = (d.id.to_i32(), d.rect, d.dc)
+    let hot = d.state & ODS_FOCUS != 0
+    let pressed = d.state & ODS_PRESSED != 0
+    let text = get_text(w, id)
+    let font = send_to(w, id, WM_GETFONT, 0).to_u64()
+    if id > ID_MENU {
+        let back = if pressed { LINE } else if hot { PICKED } else { CARD }
+        draw_box(dc, r, px(6, dpi), back, back, CARD)
+        draw_text(dc, text, Rect { left: r.left + px(12, dpi), ..r }, font, if id == ID_QUIT && hot { ACCENT_DOWN } else { INK }, 0)
+        if id == ID_TOGGLE {
+            let on = Win.send_message(find_self(), WM_ENABLED, 0, 0) != 0
+            draw_switch(dc, Rect { right: r.right - px(10, dpi), ..r }, on, false, back, dpi)
+        }
+        return
+    }
+    let main = id == IDYES
+    let inside = if main {
+        if pressed || hot { ACCENT_DOWN } else { ACCENT }
+    } else if pressed {
+        LINE
+    } else if hot {
+        HOVER
+    } else {
+        CARD
+    }
+    draw_box(dc, r, px(8, dpi), inside, if main { inside } else { LINE }, CARD)
+    draw_text(dc, text, r, font, if main { CARD } else { INK }, DT_CENTER)
+}
+
+@c_fn("gtv_popup_proc")
+pub fn popup_proc(w: u64, msg: u32, wp: u64, lp: i64) -> i64 {
+    provide { std.Unsafe, Win } {
+        match msg {
+            WM_ERASEBKGND => {
+                draw_popup(w, wp)
+                return 1
+            }
+            WM_DRAWITEM => {
+                let d = std.ffi.Ptr.from_raw<DrawItem>(lp.to_u64()).read()
+                let b = open_buffer(d.dc, d.rect)
+                draw_button(w, DrawItem { dc: b.dc, ..d })
+                close_buffer(d.dc, d.rect, b)
+                return 1
+            }
+            WM_SETCURSOR => {
+                if wp != w && Win.get_focus() != wp { let _ = Win.set_focus(wp) }
+            }
+            WM_ACTIVATE => {
+                let is_menu = Win.get_dlg_item(w, ID_TOGGLE) != 0
+                if wp & 0xFFFF == 0 && is_menu && Win.get_window_long_ptr(w, GWLP_USERDATA) == 0 {
+                    let _ = Win.set_window_long_ptr(w, GWLP_USERDATA, IDCANCEL.to_i64())
+                }
+            }
+            WM_COMMAND => {
+                let id = (wp & 0xFFFF).to_i32()
+                // Enter arrives as IDOK whatever button has the focus.
+                let picked = if id == IDOK { Win.get_dlg_ctrl_id(Win.get_focus()) } else { id }
+                if picked != 0 { let _ = Win.set_window_long_ptr(w, GWLP_USERDATA, picked.to_i64()) }
+                return 0
+            }
+            _ => {}
+        }
+        Win.def_dlg_proc(w, msg, wp, lp)
+    }
+}

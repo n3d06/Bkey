@@ -1,0 +1,13 @@
+namespace bkey
+
+test "struct sizes match win32" {
+    assert std.mem.size_of<KbdHook>() == 24
+    assert std.mem.size_of<Input>() == 40
+    assert std.mem.size_of<Msg>() == 48
+    assert std.mem.size_of<TrayIcon>() == 976
+    assert std.mem.size_of<MonitorInfo>() == 40
+    assert std.mem.size_of<ActCtx>() == 56
+    assert std.mem.size_of<DrawItem>() == 64
+    assert std.mem.size_of<OpenFile>() == 152
+    assert std.mem.size_of<BitmapInfo>() == 40
+}

@@ -1,0 +1,138 @@
+namespace bkey
+
+priv const TITLE: str = "Bkey"
+
+priv const WH_KEYBOARD_LL: i32 = 13
+priv const EVENT_SYSTEM_FOREGROUND: u32 = 3
+priv const GWLP_WNDPROC: i32 = -4
+priv const GWLP_USERDATA: i32 = -21
+priv const WM_SETTINGCHANGE: u32 = 0x001A
+priv const WM_LBUTTONUP: i64 = 0x0202
+priv const WM_RBUTTONUP: i64 = 0x0205
+priv const WM_TRAY: u32 = 0x8001
+priv const WM_REFRESH: u32 = 0x8002
+priv const WM_RETARGET: u32 = 0x8003
+priv const WM_OPEN: u32 = 0x8004
+/// Asks whether typing is on; wp 1 toggles it first.
+priv const WM_ENABLED: u32 = 0x8005
+priv const ERROR_ALREADY_EXISTS: u32 = 183
+
+/// These select their suggestion, so the first Backspace would only delete that.
+priv const SUGGESTING_APPS: str = "|chrome.exe|msedge.exe|firefox.exe|brave.exe|opera.exe|vivaldi.exe|browser.exe|whale.exe|explorer.exe|excel.exe|"
+
+/// Lives in std.hot with its handle in GWLP_USERDATA: Blood has no mutable globals.
+pub struct App {
+    engine: Engine
+    window: u64
+    taskbar_created: u32
+    hook: u64 = 0
+    target: u64 = 0
+    suggests: bool = false
+    excluded: bool = false
+}
+
+priv fn find_self() -> u64 needs { Win } { Win.find_window(wide("Static"), wide(TITLE)) }
+
+/// The foreground window changed: reread the lists, and unhook completely in excluded apps and games.
+priv fn App.retarget(mut a: App) needs { Win, Procs, std.sys.Env, std.sys.Fs } {
+    a.target = Win.get_foreground_window()
+    a.engine.reset()
+    let options = read_options()
+    a.engine.word.style = Style { old_tone: options & OPT_OLD_TONE != 0, lone_w: options & OPT_LONE_W != 0 }
+    a.engine.macros = parse_macros(read_list("macro.txt"))
+    let path = exe_path(a.target)
+    let exe = file_name(path)
+    a.suggests = SUGGESTING_APPS.contains("|$exe|")
+    let was = a.excluded
+    a.excluded = parse_exes(read_list("exclude.txt")).contains(exe)
+        || (options & OPT_GAMES != 0 && is_game(path) && !parse_exes(read_list("typed_games.txt")).contains(exe))
+    // Windows silently drops slow hooks, so always hook again.
+    if a.hook != 0 { let _ = Win.unhook(a.hook) }
+    a.hook = 0
+    if !a.excluded {
+        if was { a.engine.held = [false; 256] }
+        a.hook = Win.set_keyboard_hook(WH_KEYBOARD_LL, Procs.keyboard(), Win.get_module_handle(0), 0)
+    }
+}
+
+@c_fn("gtv_foreground_proc")
+pub fn foreground_proc(_hook: u64, _event: u32, _w: u64, _object: i32, _child: i32, _thread: u32, _time: u32) {
+    provide { Win } { let _ = Win.post_message(find_self(), WM_RETARGET, 0, 0) }
+}
+
+@c_fn("gtv_window_proc")
+pub fn window_proc(w: u64, msg: u32, wp: u64, lp: i64) -> i64 {
+    provide { Win, Procs, std.sys.SystemEnv, std.sys.SystemFs } {
+        let raw = Win.get_window_long_ptr(w, GWLP_USERDATA).to_u64()
+        let toggle = (msg == WM_TRAY && lp == WM_LBUTTONUP) || (msg == WM_ENABLED && wp == 1)
+        if msg == WM_TRAY && lp == WM_RBUTTONUP {
+            // The menu runs its own message loop, so the state must not be taken here.
+            match show_menu() {
+                ID_TOGGLE => toggle = true,
+                ID_PANEL => open_panel(),
+                ID_QUIT => {
+                    // The panel asks about unsaved changes and stays open on Cancel.
+                    let _ = Win.send_message(panel_window(), WM_CLOSE, 0, 0)
+                    if panel_window() == 0 { Win.post_quit_message(0) }
+                }
+                _ => {}
+            }
+        }
+        if msg == WM_OPEN { open_panel() }
+        let .Some(a) = std.hot.try_box_take<App>(raw) else { return Win.def_window_proc(w, msg, wp, lp) }
+        if toggle { a.engine.toggle() }
+        let was = a.excluded
+        if msg == WM_RETARGET { a.retarget() }
+        let (enabled, excluded, created) = (a.engine.enabled, a.excluded, msg == a.taskbar_created)
+        let _ = std.hot.try_box_put<App>(raw, move a)
+        if created {
+            show_icon(w, enabled, excluded, NIM_ADD)
+        } else if toggle || was != excluded || msg == WM_REFRESH || msg == WM_SETTINGCHANGE {
+            show_icon(w, enabled, excluded, NIM_MODIFY)
+        }
+        if toggle || msg == WM_REFRESH { let _ = Win.post_message(panel_window(), WM_REFRESH, 0, 0) }
+        if msg == WM_ENABLED { return if enabled { 1 } else { 0 } }
+        Win.def_window_proc(w, msg, wp, lp)
+    }
+}
+
+pub fn main() -> u8 {
+    provide { Win, Procs, std.sys.SystemEnv, std.sys.SystemFs } {
+        // Same name as the Rust build: two input methods must not run together.
+        let mutex = Win.create_mutex(0, 0, wide("Local\\gotiengviet"))
+        if mutex == 0 || Win.get_last_error() == ERROR_ALREADY_EXISTS {
+            let running = find_self()
+            if running != 0 {
+                let _ = Win.allow_foreground(0xFFFF_FFFF)
+                let _ = Win.post_message(running, WM_OPEN, 0, 0)
+                return 0
+            }
+            tell(0, "Chưa mở được Bkey", "Một bản gõ tiếng Việt khác (gotiengviet) đang chạy. Hãy thoát bản đó trước.")
+            return 4
+        }
+        // Windows remember the controls version active when they were created, so this goes first.
+        use_modern_controls()
+        let w = Win.create_window(0, wide("Static"), wide(TITLE), 0, 0, 0, 0, 0, 0, 0, Win.get_module_handle(0), 0)
+        let app = App { engine: Engine.new(Style {}), window: w, taskbar_created: Win.register_message(wide("TaskbarCreated")) }
+        app.retarget()
+        if w == 0 || (app.hook == 0 && !app.excluded) {
+            tell(0, "Chưa mở được Bkey", "Không cài được hook bàn phím.")
+            return 3
+        }
+        let excluded = app.excluded
+        let raw = std.hot.box_new<App>(move app)
+        let _ = Win.set_window_long_ptr(w, GWLP_USERDATA, raw.to_i64())
+        let _ = Win.set_window_long_ptr(w, GWLP_WNDPROC, Procs.window().raw().to_i64())
+        show_icon(w, true, excluded, NIM_ADD)
+        let _ = Win.set_event_hook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, 0, Procs.foreground(), 0, 0, 0)
+        let _ = Win.set_thread_priority(Win.get_current_thread(), 2)
+        let msg = Msg { hwnd: 0, message: 0, wp: 0, lp: 0, time: 0, x: 0, y: 0, private: 0 }
+        while Win.get_message(mut msg, 0, 0, 0) > 0 {
+            if Win.is_dialog_message(Win.get_active_window(), msg) == 0 { let _ = Win.dispatch_message(msg) }
+        }
+        let last = std.hot.box_take<App>(raw)
+        if last.hook != 0 { let _ = Win.unhook(last.hook) }
+        show_icon(w, false, false, NIM_DELETE)
+    }
+    0
+}

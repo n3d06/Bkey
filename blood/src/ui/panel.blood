@@ -1,0 +1,829 @@
+/// The settings window: a sidebar with three pages. Only the on/off row acts before Save.
+namespace bkey
+
+priv const PANEL_TITLE: str = "Bkey"
+priv const DIALOG_CLASS: str = "#32770"
+priv const IDOK: i32 = 1
+priv const IDCANCEL: i32 = 2
+priv const ID_KEY: i32 = 5
+priv const ID_VALUE: i32 = 6
+priv const ID_APP: i32 = 7
+priv const ID_MACROS: i32 = 10
+priv const ID_APPS: i32 = 11
+priv const ID_GAMES: i32 = 12
+priv const ID_ADD_MACRO: i32 = 13
+priv const ID_DELETE_MACRO: i32 = 14
+priv const ID_ADD_APP: i32 = 15
+priv const ID_DELETE_APP: i32 = 16
+priv const ID_PICK_APP: i32 = 17
+priv const ID_AUTOSTART: i32 = 18
+priv const ID_ENABLED: i32 = 19
+priv const ID_OLD_TONE: i32 = 20
+priv const ID_LONE_W: i32 = 21
+priv const ID_GAMES_SWITCH: i32 = 22
+priv const ID_GAMES_ROW: i32 = 24
+priv const ID_HEADING: i32 = 40
+priv const ID_NAV: i32 = 50
+priv const WM_DESTROY: u32 = 0x0002
+priv const WM_CLOSE: u32 = 0x0010
+priv const WM_SETCURSOR: u32 = 0x0020
+priv const WM_ERASEBKGND: u32 = 0x0014
+priv const WM_DRAWITEM: u32 = 0x002B
+priv const WM_SETFONT: u32 = 0x0030
+priv const WM_GETFONT: u32 = 0x0031
+priv const WM_COMMAND: u32 = 0x0111
+priv const WM_TIMER: u32 = 0x0113
+priv const WM_VKEYTOITEM: u32 = 0x002E
+priv const WM_MOUSEMOVE: u32 = 0x0200
+priv const WM_LBUTTONDOWN: u32 = 0x0201
+priv const WM_LBUTTON_UP: u32 = 0x0202
+priv const WM_MOUSEWHEEL: u32 = 0x020A
+priv const WM_CTLCOLOREDIT: u32 = 0x0133
+priv const WM_CTLCOLORLISTBOX: u32 = 0x0134
+priv const WM_CTLCOLORSTATIC: u32 = 0x0138
+priv const WM_DPICHANGED: u32 = 0x02E0
+priv const EN_CHANGE: u64 = 0x0300
+priv const LBN_SELCHANGE: u64 = 1
+priv const LB_ADDSTRING: u32 = 0x0180
+priv const LB_DELETESTRING: u32 = 0x0182
+priv const LB_SETCURSEL: u32 = 0x0186
+priv const LB_GETCURSEL: u32 = 0x0188
+priv const LB_GETTEXTLEN: u32 = 0x018A
+priv const LB_GETTOPINDEX: u32 = 0x018E
+priv const LB_GETITEMHEIGHT: u32 = 0x01A1
+priv const LB_SETSEL: u32 = 0x0185
+priv const LB_GETSEL: u32 = 0x0187
+priv const LB_GETTEXT: u32 = 0x0189
+priv const LB_GETCOUNT: u32 = 0x018B
+priv const LB_SETTOPINDEX: u32 = 0x0197
+priv const LB_SETITEMHEIGHT: u32 = 0x01A0
+priv const ODS_PRESSED: u32 = 0x01
+priv const ODS_FOCUS: u32 = 0x10
+priv const ODS_NOFOCUSRECT: u32 = 0x200
+priv const LABEL: u32 = 0x5000_0000
+/// Owner-drawn push button.
+priv const DRAWN: u32 = 0x5001_000B
+priv const FIELD: u32 = 0x5001_0080
+/// Multiline, and Enter makes a new line.
+priv const MEMO: u32 = 0x5001_1044
+/// Owner-drawn and sorted. The scrollbar is ours, see draw_scroll.
+priv const ROW_LIST: u32 = 0x5001_0553
+/// The same, and each click or Space ticks one row.
+priv const TICK_LIST: u32 = 0x5001_015A
+/// Each repaint reaches the screen in one piece.
+priv const WS_EX_COMPOSITED: u32 = 0x0200_0000
+priv const PANEL_STYLE: u32 = 0x82CA_0000
+priv const PANEL_W: i32 = 720
+priv const PANEL_H: i32 = 520
+priv const SIDE_W: i32 = 180
+/// Pages are 0, 1 and 2.
+priv const EVERY_PAGE: i32 = 3
+priv const OPT_SHOWN: u32 = OPT_OLD_TONE | OPT_LONE_W | OPT_GAMES
+/// Only in View: the real setting is in the Run key.
+priv const OPT_AUTOSTART: u32 = 0x8000_0000
+
+priv struct Control { id: i32, page: i32, class: str, text: str, style: u32, x: i32, y: i32, w: i32, h: i32 }
+
+/// Pixels at 96 DPI, in Tab order. Ids 40 to 49 are headings.
+priv const CONTROLS: [Control; 28] = [
+    Control { id: 50, page: 3, class: "Button", text: "Tổng quan", style: DRAWN, x: 12, y: 68, w: 156, h: 36 },
+    Control { id: 51, page: 3, class: "Button", text: "Gõ tắt", style: DRAWN, x: 12, y: 108, w: 156, h: 36 },
+    Control { id: 52, page: 3, class: "Button", text: "Loại trừ", style: DRAWN, x: 12, y: 148, w: 156, h: 36 },
+    Control { id: 40, page: 0, class: "Static", text: "Tổng quan", style: LABEL, x: 204, y: 20, w: 492, h: 32 },
+    Control { id: 19, page: 0, class: "Button", text: "Gõ tiếng Việt", style: DRAWN, x: 220, y: 68, w: 460, h: 62 },
+    Control { id: 18, page: 0, class: "Button", text: "Khởi động cùng Windows", style: DRAWN, x: 220, y: 132, w: 460, h: 62 },
+    Control { id: 20, page: 0, class: "Button", text: "Đặt dấu kiểu cũ", style: DRAWN, x: 220, y: 196, w: 460, h: 62 },
+    Control { id: 21, page: 0, class: "Button", text: "Phím w đứng một mình thành ư", style: DRAWN, x: 220, y: 260, w: 460, h: 62 },
+    Control { id: 41, page: 1, class: "Static", text: "Gõ tắt", style: LABEL, x: 204, y: 20, w: 492, h: 32 },
+    Control { id: 30, page: 1, class: "Static", text: "Thay thế", style: LABEL, x: 204, y: 60, w: 104, h: 20 },
+    Control { id: 31, page: 1, class: "Static", text: "Cho", style: LABEL, x: 320, y: 60, w: 376, h: 20 },
+    Control { id: 5, page: 1, class: "Edit", text: "", style: FIELD, x: 214, y: 91, w: 84, h: 20 },
+    Control { id: 6, page: 1, class: "Edit", text: "", style: MEMO, x: 330, y: 91, w: 356, h: 56 },
+    Control { id: 13, page: 1, class: "Button", text: "Thêm", style: DRAWN, x: 612, y: 166, w: 84, h: 34 },
+    Control { id: 14, page: 1, class: "Button", text: "Xóa", style: DRAWN, x: 612, y: 208, w: 84, h: 34 },
+    Control { id: 10, page: 1, class: "ListBox", text: "", style: ROW_LIST, x: 210, y: 172, w: 368, h: 274 },
+    Control { id: 42, page: 2, class: "Static", text: "Loại trừ", style: LABEL, x: 204, y: 20, w: 492, h: 32 },
+    Control { id: 24, page: 2, class: "Button", text: "Tự tắt khi chơi game", style: DRAWN, x: 220, y: 68, w: 404, h: 62 },
+    Control { id: 22, page: 2, class: "Button", text: "Tự tắt khi chơi game", style: DRAWN, x: 632, y: 68, w: 48, h: 62 },
+    Control { id: 12, page: 2, class: "ListBox", text: "", style: TICK_LIST, x: 214, y: 134, w: 460, h: 308 },
+    Control { id: 32, page: 2, class: "Static", text: "Tên file chương trình, ví dụ: code.exe", style: LABEL, x: 204, y: 148, w: 492, h: 20 },
+    Control { id: 7, page: 2, class: "Edit", text: "", style: FIELD, x: 214, y: 179, w: 376, h: 20 },
+    Control { id: 17, page: 2, class: "Button", text: "Chọn", style: DRAWN, x: 612, y: 170, w: 84, h: 34 },
+    Control { id: 15, page: 2, class: "Button", text: "Thêm", style: DRAWN, x: 612, y: 216, w: 84, h: 34 },
+    Control { id: 16, page: 2, class: "Button", text: "Xóa", style: DRAWN, x: 612, y: 258, w: 84, h: 34 },
+    Control { id: 11, page: 2, class: "ListBox", text: "", style: ROW_LIST, x: 210, y: 222, w: 368, h: 224 },
+    Control { id: 1, page: 3, class: "Button", text: "Lưu", style: DRAWN, x: 508, y: 470, w: 90, h: 34 },
+    Control { id: 2, page: 3, class: "Button", text: "Đóng", style: DRAWN, x: 606, y: 470, w: 90, h: 34 },
+]
+
+/// What the window shows, kept in its GWLP_USERDATA. `options` holds the switches not saved yet, `top` the row the scroll thumb was drawn for,
+/// `hot` the id of the button under the mouse.
+@derive(Copy, Eq)
+pub struct View { options: u32, page: i32, games_open: bool, macros_changed: bool, apps_changed: bool, top: i32, hot: i32 }
+
+pub fn View.pack(v: View) -> i64 {
+    let flag = if v.games_open { 1i64 } else { 0 } | if v.macros_changed { 2i64 } else { 0 } | if v.apps_changed { 4i64 } else { 0 }
+    v.options.to_i64() | v.page.to_i64() << 32 | flag << 36 | v.hot.to_i64() << 40 | (v.top & 0xFFFF).to_i64() << 48
+}
+
+pub fn View.unpack(raw: i64) -> View {
+    View {
+        options: (raw & 0xFFFF_FFFF).to_u32()
+        page: (raw >> 32 & 0xF).to_i32()
+        games_open: raw >> 36 & 1 != 0
+        macros_changed: raw >> 36 & 2 != 0
+        apps_changed: raw >> 36 & 4 != 0
+        top: (raw >> 48 & 0xFFFF).to_i32()
+        hot: (raw >> 40 & 0xFF).to_i32()
+    }
+}
+
+priv fn view(w: u64) -> View needs { Win } { View.unpack(Win.get_window_long_ptr(w, GWLP_USERDATA)) }
+
+priv fn set_view(w: u64, v: View) needs { Win } { let _ = Win.set_window_long_ptr(w, GWLP_USERDATA, v.pack()) }
+
+priv fn panel_window() -> u64 needs { Win } { Win.find_window(wide(DIALOG_CLASS), wide(PANEL_TITLE)) }
+
+priv fn option_bit(id: i32) -> u32 {
+    match id { ID_OLD_TONE => OPT_OLD_TONE, ID_LONE_W => OPT_LONE_W, ID_GAMES_SWITCH => OPT_GAMES, ID_AUTOSTART => OPT_AUTOSTART, _ => 0 }
+}
+
+priv fn saved_options() -> u32 needs { Win } {
+    (read_options() & OPT_SHOWN) | if starts_with_windows() { OPT_AUTOSTART } else { 0 }
+}
+
+priv fn is_on(w: u64, id: i32) -> bool needs { Win } {
+    if id == ID_ENABLED { return Win.send_message(find_self(), WM_ENABLED, 0, 0) != 0 }
+    view(w).options & option_bit(id) != 0
+}
+
+/// Screen readers only see a button, so its name says the state. Setting it also redraws the switch.
+priv fn name_switches(w: u64) needs { Win } {
+    for c in CONTROLS {
+        if c.id < ID_AUTOSTART || c.id > ID_GAMES_SWITCH { continue }
+        let state = if is_on(w, c.id) { "bật" } else { "tắt" }
+        let _ = Win.set_window_text(Win.get_dlg_item(w, c.id), wide("${c.text}: $state"))
+    }
+}
+
+priv fn send_to(w: u64, id: i32, msg: u32, wp: u64) -> i64 needs { Win } { Win.send_message(Win.get_dlg_item(w, id), msg, wp, 0) }
+
+priv fn get_text(w: u64, id: i32) -> str needs { Win } {
+    let c = Win.get_dlg_item(w, id)
+    let n = Win.get_window_text_length(c)
+    let buf: Vec<u16> = Vec.filled(n.to_u64() + 1, 0)
+    let got = Win.get_window_text(c, mut buf, n + 1)
+    std.sys.utf16_slice_to_utf8(buf[0..got.to_u64()]) ?? ""
+}
+
+priv fn px(v: i32, dpi: i32) -> i32 { (v * dpi + 48) / 96 }
+
+/// The normal and the heading font in use; both 0 before the first layout.
+priv fn fonts(w: u64) -> [u64; 2] needs { Win } {
+    [send_to(w, IDOK, WM_GETFONT, 0).to_u64(), send_to(w, ID_HEADING, WM_GETFONT, 0).to_u64()]
+}
+
+priv fn resize(w: u64) needs { Win } {
+    let dpi = Win.get_dpi_for_window(w)
+    let r = rect(0, 0, px(PANEL_W, dpi.to_i32()), px(PANEL_H, dpi.to_i32()))
+    let _ = Win.adjust_window_rect(mut r, PANEL_STYLE, 0, 0, dpi)
+    let _ = Win.set_window_pos(w, 0, 0, 0, r.right - r.left, r.bottom - r.top, 0x16)
+}
+
+priv fn set_fonts(w: u64) needs { Win } {
+    let dpi = Win.get_dpi_for_window(w).to_i32()
+    let old = fonts(w)
+    let font = Win.create_font(-px(13, dpi), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, wide("Segoe UI"))
+    let bold = Win.create_font(-px(21, dpi), 0, 0, 0, 600, 0, 0, 0, 1, 0, 0, 5, 0, wide("Segoe UI"))
+    for c in CONTROLS {
+        let _ = send_to(w, c.id, WM_SETFONT, if c.id >= ID_HEADING && c.id < ID_NAV { bold } else { font })
+    }
+    for id in [ID_MACROS, ID_APPS, ID_GAMES] {
+        let _ = Win.send_message(Win.get_dlg_item(w, id), LB_SETITEMHEIGHT, 0, px(26, dpi).to_i64())
+    }
+    for f in old { let _ = Win.delete_object(f) }
+}
+
+/// Puts everything in place for the DPI of the current monitor.
+priv fn place(w: u64) needs { Win } {
+    let dpi = Win.get_dpi_for_window(w).to_i32()
+    for c in CONTROLS {
+        let _ = Win.set_window_pos(Win.get_dlg_item(w, c.id), 0, px(c.x, dpi), px(c.y, dpi), px(c.w, dpi), px(c.h, dpi), 0x1C)
+    }
+    for list in [ID_MACROS, ID_APPS] { fit_list(w, list) }
+}
+
+/// Switches controls without drawing, then draws the whole page once.
+priv fn show_page(w: u64) needs { Win } {
+    let v = view(w)
+    for c in CONTROLS {
+        if c.page == EVERY_PAGE { continue }
+        // The open game list takes the place of the app list.
+        let replaced = c.id == ID_APP || c.id == ID_APPS || c.id == 32 || (c.id >= ID_ADD_APP && c.id <= ID_PICK_APP)
+        let shown = c.page == v.page && !(c.id == ID_GAMES && !v.games_open) && !(replaced && v.games_open)
+        let _ = Win.set_window_pos(Win.get_dlg_item(w, c.id), 0, 0, 0, 0, 0, if shown { 0x5F } else { 0x9F })
+    }
+    let _ = Win.redraw(w, 0, 0, 0x185)
+}
+
+priv fn at(x: i32, y: i32, w: i32, h: i32, dpi: i32) -> Rect { rect(px(x, dpi), px(y, dpi), px(w, dpi), px(h, dpi)) }
+
+priv fn card(x: i32, y: i32, w: i32, h: i32, dpi: i32, dc: u64) needs { Win } { draw_box(dc, at(x, y, w, h, dpi), px(10, dpi), CARD, LINE, PAPER) }
+
+/// The list on screen, 0 when the page has none.
+priv fn list_on(v: View) -> i32 {
+    if v.page == 1 { ID_MACROS } else if v.page == 0 { 0 } else if v.games_open { ID_GAMES } else { ID_APPS }
+}
+
+/// Where the scroll thumb of a list runs.
+priv fn track_of(list: i32, dpi: i32) -> Rect {
+    for c in CONTROLS { if c.id == list { return at(c.x + c.w + 6, c.y, 6, c.h, dpi) } }
+    at(0, 0, 0, 0, dpi)
+}
+
+/// No taller than its rows, so a click below them reaches the window.
+priv fn fit_list(w: u64, list: i32) needs { Win } {
+    let track = track_of(list, Win.get_dpi_for_window(w).to_i32())
+    let rows = send_to(w, list, LB_GETCOUNT, 0).to_i32() * send_to(w, list, LB_GETITEMHEIGHT, 0).to_i32()
+    for c in CONTROLS {
+        if c.id != list { continue }
+        let width = px(c.w, Win.get_dpi_for_window(w).to_i32())
+        let _ = Win.set_window_pos(Win.get_dlg_item(w, list), 0, 0, 0, width, std.num.min(rows, track.bottom - track.top), 0x16)
+    }
+}
+
+/// Row count, rows that fit, first row shown.
+priv fn scroll_state(w: u64, list: i32) -> (i32, i32, i32) needs { Win } {
+    let track = track_of(list, Win.get_dpi_for_window(w).to_i32())
+    let height = std.num.max(1, send_to(w, list, LB_GETITEMHEIGHT, 0).to_i32())
+    (send_to(w, list, LB_GETCOUNT, 0).to_i32(), (track.bottom - track.top) / height, send_to(w, list, LB_GETTOPINDEX, 0).to_i32())
+}
+
+priv fn draw_scroll(w: u64, dc: u64, list: i32, dpi: i32) needs { Win } {
+    let track = track_of(list, dpi)
+    let (count, rows, top) = scroll_state(w, list)
+    let (offset, len) = thumb(track.bottom - track.top, count, rows, top)
+    let width = track.right - track.left
+    if len > 0 { draw_box(dc, rect(track.left, track.top + offset, width, len), width / 2, THUMB, THUMB, CARD) }
+}
+
+priv fn drag_scroll(w: u64, list: i32, track: Rect, y: i32) needs { Win } {
+    let (count, rows, _) = scroll_state(w, list)
+    scroll_to(w, list, row_at(track.bottom - track.top, count, rows, y - track.top))
+}
+
+priv fn redraw_scroll(w: u64, list: i32) needs { Win } {
+    let _ = Win.redraw_part(w, track_of(list, Win.get_dpi_for_window(w).to_i32()), 0, 5)
+}
+
+priv fn scroll_to(w: u64, list: i32, row: i32) needs { Win } {
+    let _ = send_to(w, list, LB_SETTOPINDEX, std.num.max(0, row).to_u64())
+    redraw_scroll(w, list)
+}
+
+/// Everything behind the controls.
+priv fn draw_back(w: u64, screen: u64) needs { Win } {
+    let dpi = Win.get_dpi_for_window(w).to_i32()
+    let whole = at(0, 0, PANEL_W, PANEL_H, dpi)
+    let b = open_buffer(screen, whole)
+    let dc = b.dc
+    fill(dc, whole, PAPER)
+    fill(dc, at(0, 0, SIDE_W, PANEL_H, dpi), SIDE)
+    draw_text(dc, PANEL_TITLE, at(24, 20, 148, 32, dpi), fonts(w)[1], CARD, 0)
+    let v = view(w)
+    match v.page {
+        0 => {
+            card(204, 64, 492, 262, dpi, dc)
+            for y in [131i32, 195, 259] { fill(dc, at(220, y, 460, 1, dpi), LINE) }
+        }
+        1 => {
+            card(204, 82, 104, 38, dpi, dc)
+            card(320, 82, 376, 74, dpi, dc)
+            card(204, 166, 396, 286, dpi, dc)
+        }
+        _ => {
+            card(204, 64, 492, if v.games_open { 388 } else { 70 }, dpi, dc)
+            if !v.games_open {
+                card(204, 170, 396, 38, dpi, dc)
+                card(204, 216, 396, 236, dpi, dc)
+            }
+        }
+    }
+    let list = list_on(v)
+    if list != 0 { draw_scroll(w, dc, list, dpi) }
+    close_buffer(screen, whole, b)
+}
+
+priv fn note(w: u64, id: i32) -> str needs { Win } {
+    match id {
+        ID_ENABLED => "Ctrl+Shift để bật hoặc tắt, có tác dụng ngay",
+        ID_AUTOSTART => "Tự mở khi đăng nhập vào máy",
+        ID_OLD_TONE => "hòa, thúy thay vì hoà, thuý",
+        ID_LONE_W => "Gõ w ra ư, không cần gõ uw",
+        _ => {
+            let count = send_to(w, ID_GAMES, LB_GETCOUNT, 0)
+            if count == 0 {
+                "Windows chưa nhận ra game nào trên máy này"
+            } else if view(w).games_open {
+                "Bỏ dấu game nào thì vẫn gõ trong game đó"
+            } else {
+                "$count game trên máy này"
+            }
+        }
+    }
+}
+
+/// Draws off screen first, so half-drawn parts never show.
+priv fn draw_item(w: u64, d: DrawItem) needs { Win } {
+    let b = open_buffer(d.dc, d.rect)
+    paint_item(w, DrawItem { dc: b.dc, ..d })
+    close_buffer(d.dc, d.rect, b)
+}
+
+priv fn paint_item(w: u64, d: DrawItem) needs { Win } {
+    let dpi = Win.get_dpi_for_window(w).to_i32()
+    let (id, r, dc, font) = (d.id.to_i32(), d.rect, d.dc, fonts(w)[0])
+    let hot = view(w).hot == id
+    if id == ID_GAMES || id == ID_MACROS || id == ID_APPS {
+        // Any way of scrolling ends up drawing rows, so the thumb follows from here.
+        let top = send_to(w, id, LB_GETTOPINDEX, 0).to_i32()
+        if top != view(w).top {
+            set_view(w, View { top, ..view(w) })
+            redraw_scroll(w, id)
+        }
+        fill(dc, r, CARD)
+        // An empty list with focus asks for row -1.
+        if d.item == 0xFFFF_FFFF { return }
+        let cells = row_cells(row_text(d.window, d.item.to_u64()))
+        let picked = d.state & ODS_PRESSED != 0
+        let (text, split) = if id == ID_GAMES { (30i32, 210i32) } else { (10i32, 104i32) }
+        if id == ID_GAMES {
+            draw_tick(w, dc, r, picked, dpi)
+        } else if picked {
+            draw_box(dc, r, px(6, dpi), PICKED, PICKED, CARD)
+        }
+        let middle = if id == ID_APPS { r.right } else { r.left + px(split, dpi) }
+        draw_text(dc, cells.0, Rect { left: r.left + px(text, dpi), right: middle - px(8, dpi), ..r }, font, INK, 0)
+        draw_text(dc, cells.1, Rect { left: middle, right: r.right - px(4, dpi), ..r }, font, MUTED, 0)
+    } else if id >= ID_NAV {
+        let picked = id - ID_NAV == view(w).page
+        let back = if picked { SIDE_PICKED } else if hot { mix(SIDE, SIDE_PICKED, 0.45) } else { SIDE }
+        draw_box(dc, r, px(8, dpi), back, back, SIDE)
+        draw_text(dc, control_text(id), Rect { left: r.left + px(12, dpi), ..r }, font, if picked { CARD } else { SIDE_TEXT }, 0)
+    } else if id == IDOK || id == IDCANCEL || (id >= ID_ADD_MACRO && id <= ID_PICK_APP) {
+        let pressed = d.state & ODS_PRESSED != 0
+        let inside = if id == IDOK {
+            if pressed { ACCENT_DOWN } else if hot { mix(ACCENT, ACCENT_DOWN, 0.5) } else { ACCENT }
+        } else if pressed {
+            LINE
+        } else if hot {
+            HOVER
+        } else {
+            CARD
+        }
+        draw_box(dc, r, px(8, dpi), inside, if id == IDOK { inside } else { LINE }, PAPER)
+        let name = if id == ID_ADD_MACRO && macro_row(w, get_text(w, ID_KEY)) >= 0 { "Sửa" } else { control_text(id) }
+        draw_text(dc, name, r, font, if id == IDOK { CARD } else { INK }, DT_CENTER)
+    } else {
+        fill(dc, r, CARD)
+        if id != ID_GAMES_SWITCH {
+            let text = Rect { right: r.right - px(110, dpi), ..r }
+            draw_text(dc, control_text(id), Rect { top: r.top + px(10, dpi), bottom: r.top + px(32, dpi), ..text }, font, INK, 0)
+            draw_text(dc, note(w, id), Rect { top: r.top + px(31, dpi), bottom: r.top + px(51, dpi), ..text }, font, MUTED, 0)
+        }
+        if id == ID_GAMES_ROW {
+            draw_text(dc, if view(w).games_open { "Ẩn danh sách" } else { "Xem danh sách" }, r, font, if hot { ACCENT_DOWN } else { ACCENT }, DT_RIGHT)
+        } else {
+            draw_switch(dc, r, is_on(w, id), hot, CARD, dpi)
+        }
+    }
+    if d.state & ODS_FOCUS != 0 && d.state & ODS_NOFOCUSRECT == 0 {
+        let _ = Win.frame_rect(dc, r, brush(dc, if id >= ID_NAV { SIDE_TEXT } else { ACCENT_DOWN }))
+    }
+}
+
+priv fn set_hot(w: u64, id: i32) needs { Win } {
+    let v = view(w)
+    if v.hot == id { return }
+    set_view(w, View { hot: id, ..v })
+    for b in [v.hot, id] { if b != 0 { let _ = Win.redraw(Win.get_dlg_item(w, b), 0, 0, 1) } }
+    // Nothing arrives when the mouse leaves the window, so look now and then.
+    let _ = if id != 0 { Win.set_timer(w, 1, 80, 0) } else { Win.kill_timer(w, 1).to_u64() }
+}
+
+priv fn is_button(id: i32) -> bool {
+    for c in CONTROLS { if c.id == id { return c.style == DRAWN } }
+    false
+}
+
+priv fn control_text(id: i32) -> str {
+    for c in CONTROLS { if c.id == id { return c.text.clone() } }
+    ""
+}
+
+pub fn open_panel() needs { Win, Procs, std.sys.Env, std.sys.Fs } {
+    let open = panel_window()
+    if open != 0 {
+        let _ = Win.set_foreground_window(open)
+        return
+    }
+    let (macros, exclude, typed) = (load("macro.txt"), load("exclude.txt"), load("typed_games.txt"))
+    let (.Some(macros_text), .Some(apps_text), .Some(t)) = (macros, exclude, typed) else {
+        tell(0, "Không đọc được danh sách", "File macro.txt, exclude.txt hoặc typed_games.txt trong %APPDATA%\\gotiengviet phải lưu dạng UTF-8.")
+        return
+    }
+    let module = Win.get_module_handle(0)
+    let p = Point { x: 0, y: 0 }
+    let _ = Win.get_cursor_pos(mut p)
+    let w = Win.create_window(WS_EX_COMPOSITED, wide(DIALOG_CLASS), wide(PANEL_TITLE), PANEL_STYLE, p.x, p.y, 0, 0, 0, 0, module, 0)
+    if w == 0 { return }
+    for c in CONTROLS {
+        let _ = Win.create_window(0, wide(c.class), wide(c.text), c.style, 0, 0, 0, 0, w, c.id.to_u64(), module, 0)
+    }
+    for m in parse_macros(macros_text) { let _ = add_row(w, ID_MACROS, macro_line(m.key, m.text)) }
+    for l in lines(apps_text) { let _ = add_row(w, ID_APPS, l) }
+    fill_games(w, parse_exes(t))
+    set_view(w, View { options: saved_options(), page: 0, games_open: false, macros_changed: false, apps_changed: false, top: 0, hot: 0 })
+    name_switches(w)
+    set_fonts(w)
+    resize(w)
+    place(w)
+    show_page(w)
+    center(w, p, 0)
+    let icon = Win.load_icon(module, 1)
+    let _ = Win.send_message(w, 0x80, 0, icon.to_i64())
+    let _ = Win.set_window_long_ptr(w, GWLP_WNDPROC, Procs.panel().raw().to_i64())
+    let _ = Win.show_window(w, 5)
+    let _ = Win.set_foreground_window(w)
+}
+
+/// One row per exe name, since that is what the choice is stored by. Ticked means typing turns off there.
+priv fn fill_games(w: u64, typed: Vec<str>) needs { Win, std.sys.Fs } {
+    let list = Win.get_dlg_item(w, ID_GAMES)
+    let shown: Vec<str> = []
+    for path in game_paths() {
+        let exe = file_name(path)
+        let name = std.text.lower(exe)
+        if shown.contains(name) || !(std.sys.Fs.exists(path) ?? false) { continue }
+        let row = Win.send_text(list, LB_ADDSTRING, 0, wide("$exe\t${game_folder(path)}"))
+        if !typed.contains(name) { let _ = Win.send_message(list, LB_SETSEL, 1, row) }
+        shown.push(move name)
+    }
+}
+
+/// Two cells with a tab between them.
+priv fn macro_line(key: str, text: str) -> str { "$key\t${text.replace("\r\n", "⏎").replace("\n", "⏎")}" }
+
+priv fn add_row(w: u64, list: i32, text: str) -> u64 needs { Win } {
+    Win.send_text(Win.get_dlg_item(w, list), LB_ADDSTRING, 0, wide(text)).to_u64()
+}
+
+priv fn row_text(list: u64, row: u64) -> str needs { Win } {
+    let len = Win.send_message(list, LB_GETTEXTLEN, row, 0)
+    if len <= 0 { return "" }
+    let buf: Vec<u16> = Vec.filled(len.to_u64() + 1, 0)
+    let got = Win.read_text(list, LB_GETTEXT, row, mut buf)
+    if got <= 0 { "" } else { std.sys.utf16_slice_to_utf8(buf[0..got.to_u64()]) ?? "" }
+}
+
+pub fn row_cells(row: str) -> (str, str) {
+    let first = row.split("\t")[0].clone()
+    let rest = if first.len() < row.len() { row[first.len() + 1..row.len()].clone() } else { "" }
+    (first, rest)
+}
+
+priv fn rows(w: u64, list: i32) -> Vec<str> needs { Win } {
+    let out: Vec<str> = []
+    for i in 0..send_to(w, list, LB_GETCOUNT, 0).to_u64() { out.push(row_text(Win.get_dlg_item(w, list), i)) }
+    out
+}
+
+/// The row whose first cell is this name, or -1.
+priv fn find_row(w: u64, list: i32, name: str) -> i64 needs { Win } {
+    let i: i64 = 0
+    for row in rows(w, list) {
+        if std.text.lower(row_cells(row).0) == name { return i }
+        i += 1
+    }
+    -1
+}
+
+priv fn macro_row(w: u64, typed: str) -> i64 needs { Win } { find_row(w, ID_MACROS, std.text.lower(std.text.trim_matches(typed, " \t"))) }
+
+/// Puts the row in, in place of `old` unless that is -1, and selects it.
+priv fn put_row(w: u64, list: i32, old: i64, text: str) needs { Win } {
+    if old >= 0 { let _ = send_to(w, list, LB_DELETESTRING, old.to_u64()) }
+    let row = add_row(w, list, text)
+    fit_list(w, list)
+    let _ = send_to(w, list, LB_SETCURSEL, row)
+    redraw_scroll(w, list)
+}
+
+priv fn clear_fields(w: u64, fields: [i32]) needs { Win } {
+    for f in fields { let _ = Win.set_window_text(Win.get_dlg_item(w, f), wide("")) }
+    let _ = Win.set_focus(Win.get_dlg_item(w, fields[0]))
+}
+
+priv fn add_macro(w: u64) needs { Win, Procs } {
+    let typed = get_text(w, ID_KEY)
+    let value = get_text(w, ID_VALUE)
+    let key = std.text.trim_matches(typed, " \t")
+    let text = std.text.trim_matches(value, " \t\r\n")
+    if !is_macro_key(key) || text.is_empty() {
+        tell(w, "Chưa thêm được", if text.is_empty() { "Hãy ghi nội dung vào ô Cho." } else { "Chữ tắt chỉ gồm chữ cái, không có số hay dấu cách." })
+        let _ = Win.set_focus(Win.get_dlg_item(w, if text.is_empty() { ID_VALUE } else { ID_KEY }))
+        return
+    }
+    put_row(w, ID_MACROS, macro_row(w, typed), macro_line(key, text))
+    set_view(w, View { macros_changed: true, ..view(w) })
+    clear_fields(w, [ID_KEY, ID_VALUE])
+}
+
+priv fn add_app(w: u64) needs { Win, Procs } {
+    let name = exe_name(get_text(w, ID_APP))
+    if name.is_empty() || name.contains("|") {
+        tell(w, "Chưa thêm được", "Hãy ghi tên file chương trình, ví dụ code.exe, hoặc bấm Chọn.")
+        let _ = Win.set_focus(Win.get_dlg_item(w, ID_APP))
+        return
+    }
+    put_row(w, ID_APPS, find_row(w, ID_APPS, name), name)
+    set_view(w, View { apps_changed: true, ..view(w) })
+    clear_fields(w, [ID_APP])
+}
+
+priv fn delete_row(w: u64, list: i32) needs { Win } {
+    let row = send_to(w, list, LB_GETCURSEL, 0)
+    if row < 0 { return }
+    let left = send_to(w, list, LB_DELETESTRING, row.to_u64())
+    fit_list(w, list)
+    if left > 0 { let _ = send_to(w, list, LB_SETCURSEL, std.num.min(row, left - 1).to_u64()) }
+    let v = view(w)
+    set_view(w, if list == ID_MACROS { View { macros_changed: true, ..v } } else { View { apps_changed: true, ..v } })
+    redraw_scroll(w, list)
+}
+
+/// Fills the fields from the picked macro, to change it.
+priv fn edit_macro(w: u64) needs { Win } {
+    let row = send_to(w, ID_MACROS, LB_GETCURSEL, 0)
+    if row < 0 { return }
+    let cells = row_cells(row_text(Win.get_dlg_item(w, ID_MACROS), row.to_u64()))
+    let _ = Win.set_window_text(Win.get_dlg_item(w, ID_VALUE), wide(cells.1.replace("⏎", "\r\n")))
+    let _ = Win.set_window_text(Win.get_dlg_item(w, ID_KEY), wide(cells.0))
+}
+
+/// The same file dialog as Explorer's.
+priv fn pick_app(w: u64) needs { Win } {
+    let room: u64 = 2048
+    let (filter, file) = (c_text("Chương trình (*.exe)\u{0}*.exe\u{0}"), Win.local_alloc(0x40, room * 2))
+    let dialog = OpenFile { size: 152, pad: 0, owner: w, module: 0, filter, custom: 0, custom_max: 0, filter_index: 1, file, file_max: room.to_u32(), pad2: 0, name: 0, name_max: 0, pad3: 0, folder: 0, title: 0, flags: 0x8_180C, offset: 0, extension: 0, default: 0, data: 0, hook: 0, template: 0, reserved: 0, reserved2: 0, flags_ex: 0 }
+    if Win.open_file(dialog) != 0 {
+        let path: Vec<u16> = Vec.filled(room, 0)
+        Win.read_memory(mut path, file, room * 2)
+        let len: u64 = 0
+        while len < room && path[len] != 0 { len += 1 }
+        let _ = Win.set_window_text(Win.get_dlg_item(w, ID_APP), wide(file_name(std.sys.utf16_slice_to_utf8(path[0..len]) ?? "")))
+        let _ = Win.set_focus(Win.get_dlg_item(w, ID_APP))
+    }
+    let _ = Win.local_free(filter)
+    let _ = Win.local_free(file)
+}
+
+/// A click on empty space drops the selection. Fields already edited stay.
+priv fn unselect(w: u64, list: i32) needs { Win } {
+    let row = send_to(w, list, LB_GETCURSEL, 0)
+    if row < 0 || list == ID_GAMES { return }
+    if list == ID_MACROS {
+        let cells = row_cells(row_text(Win.get_dlg_item(w, list), row.to_u64()))
+        if macro_line(get_text(w, ID_KEY), get_text(w, ID_VALUE)) == macro_line(cells.0, cells.1) {
+            for id in [ID_KEY, ID_VALUE] { let _ = Win.set_window_text(Win.get_dlg_item(w, id), wide("")) }
+        }
+    }
+    let _ = Win.send_message(Win.get_dlg_item(w, list), LB_SETCURSEL, 0xFFFF_FFFF_FFFF_FFFF, 0)
+    let _ = Win.set_focus(Win.get_dlg_item(w, ID_NAV + view(w).page))
+}
+
+/// None when the ticks match what is saved.
+priv fn changed_games(w: u64) -> Option<Vec<str>> needs { Win, std.sys.Env, std.sys.Fs } {
+    let list = Win.get_dlg_item(w, ID_GAMES)
+    let ticks: Vec<(str, bool)> = []
+    for i in 0..Win.send_message(list, LB_GETCOUNT, 0, 0).to_u64() {
+        ticks.push((row_cells(row_text(list, i)).0, Win.send_message(list, LB_GETSEL, i, 0) > 0))
+    }
+    let old = parse_exes(read_list("typed_games.txt"))
+    let new = typed_games(old, ticks)
+    if new == old { .None } else { .Some(move new) }
+}
+
+priv fn save_games(w: u64) -> bool needs { Win, std.sys.Env, std.sys.Fs } {
+    let .Some(names) = changed_games(w) else { return true }
+    let body = ""
+    for n in names { body.push("$n\r\n") }
+    save("typed_games.txt", body)
+}
+
+/// The screen around a point, without the taskbar.
+priv fn work_area(near: Point) -> Rect needs { Win } {
+    let info = MonitorInfo { size: 40, monitor: rect(0, 0, 0, 0), work: rect(0, 0, 0, 0), flags: 0 }
+    let _ = Win.get_monitor_info(Win.monitor_from_point(near, 2), mut info)
+    info.work
+}
+
+/// Over its owner, or in the middle of the screen.
+priv fn center(w: u64, near: Point, owner: u64) needs { Win } {
+    let around = work_area(near)
+    if owner != 0 { let _ = Win.get_window_rect(owner, mut around) }
+    let r = rect(0, 0, 0, 0)
+    let _ = Win.get_window_rect(w, mut r)
+    let x = (around.left + around.right - (r.right - r.left)) / 2
+    let y = (around.top + around.bottom - (r.bottom - r.top)) / 2
+    let _ = Win.set_window_pos(w, 0, x, y, 0, 0, 0x15)
+}
+
+priv fn save_macros(w: u64) -> bool needs { Win, std.sys.Env, std.sys.Fs } {
+    let body = ""
+    for row in rows(w, ID_MACROS) {
+        let cells = row_cells(row)
+        body.push("${cells.0} - ${cells.1}\r\n")
+    }
+    save("macro.txt", body)
+}
+
+priv fn save_apps(w: u64) -> bool needs { Win, std.sys.Env, std.sys.Fs } {
+    let body = ""
+    for row in rows(w, ID_APPS) { body.push("$row\r\n") }
+    save("exclude.txt", body)
+}
+
+/// Files nobody changed here are left alone.
+priv fn save_panel(w: u64) -> bool needs { Win, Procs, std.sys.Env, std.sys.Fs } {
+    let v = view(w)
+    let autostart = v.options & OPT_AUTOSTART != 0
+    let ok = (!v.macros_changed || save_macros(w))
+        && (!v.apps_changed || save_apps(w))
+        && save_games(w)
+        && write_options((read_options() & ~OPT_SHOWN) | (v.options & OPT_SHOWN))
+        && (autostart == starts_with_windows() || start_with_windows(autostart))
+    if !ok { tell(w, "Không lưu được hết", "Hãy kiểm tra thư mục %APPDATA%\\gotiengviet.") }
+    let _ = Win.post_message(find_self(), WM_RETARGET, 0, 0)
+    ok
+}
+
+priv fn is_changed(w: u64) -> bool needs { Win, std.sys.Env, std.sys.Fs } {
+    let v = view(w)
+    v.macros_changed || v.apps_changed || v.options != saved_options() || changed_games(w).is_some()
+}
+
+priv fn click(w: u64, id: i32) needs { Win, Procs, std.sys.Env, std.sys.Fs } {
+    let v = view(w)
+    let focus = Win.get_focus()
+    // Enter in a field arrives as Save, but there it means Add.
+    if id == IDOK && focus != 0 && focus == Win.get_dlg_item(w, ID_KEY) {
+        add_macro(w)
+    } else if id == IDOK && focus != 0 && focus == Win.get_dlg_item(w, ID_APP) {
+        add_app(w)
+    } else if id == IDOK {
+        if save_panel(w) { let _ = Win.destroy_window(w) }
+    } else if id == IDCANCEL {
+        let answer = if is_changed(w) {
+            ask(w, "Lưu thay đổi?", "Bạn có thay đổi chưa lưu.", [(IDYES, "Lưu"), (IDNO, "Không lưu"), (IDCANCEL, "Hủy")])
+        } else {
+            IDNO
+        }
+        if answer == IDNO || (answer == IDYES && save_panel(w)) { let _ = Win.destroy_window(w) }
+    } else if id == ID_ADD_MACRO {
+        add_macro(w)
+    } else if id == ID_DELETE_MACRO {
+        delete_row(w, ID_MACROS)
+    } else if id == ID_ADD_APP {
+        add_app(w)
+    } else if id == ID_DELETE_APP {
+        delete_row(w, ID_APPS)
+    } else if id == ID_PICK_APP {
+        pick_app(w)
+    } else if id == ID_ENABLED {
+        // The main window posts WM_REFRESH back.
+        let _ = Win.send_message(find_self(), WM_ENABLED, 1, 0)
+    } else if option_bit(id) != 0 {
+        set_view(w, View { options: v.options ^ option_bit(id), ..v })
+        name_switches(w)
+    } else if id == ID_GAMES_ROW || id >= ID_NAV {
+        set_view(w, if id == ID_GAMES_ROW { View { games_open: !v.games_open, ..v } } else { View { page: id - ID_NAV, ..v } })
+        show_page(w)
+        if id == ID_GAMES_ROW { scroll_to(w, ID_GAMES, 0) }
+    }
+}
+
+@c_fn("gtv_panel_proc")
+pub fn panel_proc(w: u64, msg: u32, wp: u64, lp: i64) -> i64 {
+    provide { std.Unsafe, Win, Procs, std.sys.SystemEnv, std.sys.SystemFs } {
+        match msg {
+            WM_ERASEBKGND => {
+                draw_back(w, wp)
+                return 1
+            }
+            WM_DRAWITEM => {
+                draw_item(w, std.ffi.Ptr.from_raw<DrawItem>(lp.to_u64()).read())
+                return 1
+            }
+            WM_CTLCOLOREDIT | WM_CTLCOLORLISTBOX => {
+                let _ = Win.set_text_color(wp, colorref(INK))
+                return brush(wp, CARD).to_i64()
+            }
+            WM_CTLCOLORSTATIC => {
+                let _ = Win.set_bk_mode(wp, 1)
+                let _ = Win.set_text_color(wp, colorref(INK))
+                return brush(wp, PAPER).to_i64()
+            }
+            WM_REFRESH => name_switches(w),
+            WM_DPICHANGED => {
+                set_fonts(w)
+                resize(w)
+                place(w)
+                show_page(w)
+                return 0
+            }
+            WM_DESTROY => { for f in fonts(w) { let _ = Win.delete_object(f) } }
+            WM_COMMAND => {
+                let (id, code) = ((wp & 0xFFFF).to_i32(), wp >> 16 & 0xFFFF)
+                let in_list = id >= ID_MACROS && id <= ID_GAMES
+                // Fast clicks on a button arrive as code 5.
+                if !in_list && (code == 0 || code == 5) { click(w, id) }
+                if id == ID_MACROS && code == LBN_SELCHANGE { edit_macro(w) }
+                if id == ID_KEY && code == EN_CHANGE { let _ = Win.redraw(Win.get_dlg_item(w, ID_ADD_MACRO), 0, 0, 5) }
+                return 0
+            }
+            WM_SETCURSOR => {
+                let id = if wp == w { 0 } else { Win.get_dlg_ctrl_id(wp) }
+                set_hot(w, if is_button(id) { id } else { 0 })
+            }
+            WM_TIMER => {
+                let p = Point { x: 0, y: 0 }
+                let _ = Win.get_cursor_pos(mut p)
+                if Win.window_from_point(p) != Win.get_dlg_item(w, view(w).hot) { set_hot(w, 0) }
+            }
+            WM_VKEYTOITEM => {
+                // Delete; -2 means handled, -1 lets the list go on.
+                if wp & 0xFFFF != 0x2E { return -1 }
+                delete_row(w, list_on(view(w)))
+                return -2
+            }
+            WM_MOUSEWHEEL => {
+                let list = list_on(view(w))
+                let notches = (wp >> 16 & 0xFFFF).to_i32()
+                let turn = if notches > 0x7FFF { notches - 0x10000 } else { notches }
+                if list != 0 { scroll_to(w, list, scroll_state(w, list).2 - turn * 3 / 120) }
+                return 0
+            }
+            WM_LBUTTONDOWN => {
+                let list = list_on(view(w))
+                let track = track_of(list, Win.get_dpi_for_window(w).to_i32())
+                let (x, y) = ((lp & 0xFFFF).to_i32(), (lp >> 16 & 0xFFFF).to_i32())
+                let reach = track.right - track.left
+                if list != 0 && x >= track.left - reach && x < track.right + reach && y >= track.top && y < track.bottom {
+                    let _ = Win.set_capture(w)
+                    drag_scroll(w, list, track, y)
+                } else if list != 0 {
+                    unselect(w, list)
+                }
+            }
+            WM_MOUSEMOVE => {
+                let list = list_on(view(w))
+                let y = (lp >> 16 & 0xFFFF).to_i32()
+                if Win.get_capture() == w && list != 0 {
+                    drag_scroll(w, list, track_of(list, Win.get_dpi_for_window(w).to_i32()), if y > 0x7FFF { y - 0x10000 } else { y })
+                }
+            }
+            WM_LBUTTON_UP => { let _ = Win.release_capture() }
+            WM_CLOSE => {
+                click(w, IDCANCEL)
+                return 0
+            }
+            _ => {}
+        }
+        Win.def_dlg_proc(w, msg, wp, lp)
+    }
+}
+
+/// Win32 keeps pointers inside its structs, so the text needs memory outside Blood. Free it with local_free.
+priv fn c_text(s: str) -> u64 needs { Win } {
+    let units = wide(s)
+    let bytes = units.len() * 2
+    let p = Win.local_alloc(0x40, bytes)
+    Win.copy_memory(p, units, bytes)
+    p
+}
+
+/// Blood's manifest does not ask for the themed controls, so borrow the one inside shell32.
+pub fn use_modern_controls() needs { Win } {
+    let dir: Vec<u16> = Vec.filled(300, 0)
+    let n = Win.get_system_directory(mut dir, 260).to_u64()
+    let path = std.sys.utf16_slice_to_utf8(dir[0..n]) ?? ""
+    let source = c_text("$path\\shell32.dll")
+    let folder = c_text(path)
+    let context = Win.create_act_ctx(ActCtx { size: 56, flags: 0xC, source, arch: 0, lang: 0, pad: 0, folder, resource: 124, app: 0, module: 0 })
+    let cookie: u64 = 0
+    let _ = Win.activate_act_ctx(context, mut cookie)
+    let _ = Win.load_library(wide("$path\\comctl32.dll"))
+    let _ = Win.local_free(source)
+    let _ = Win.local_free(folder)
+}

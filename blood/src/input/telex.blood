@@ -1,0 +1,325 @@
+/// Telex: the word is always recomputed from the keys typed so far.
+/// Every Vietnamese letter is one UTF-16 unit, so units and backspaces match.
+namespace bkey
+
+priv const MAX_KEYS: u64 = 32
+
+/// Base letter, key that adds the mark, then the letter for each tone in TONE_KEYS order.
+priv const VOWELS: [(u8, u8, [u16; 6]); 12] = [
+    ('a', 0, ['a', 'á', 'à', 'ả', 'ã', 'ạ']),
+    ('a', 'w', ['ă', 'ắ', 'ằ', 'ẳ', 'ẵ', 'ặ']),
+    ('a', 'a', ['â', 'ấ', 'ầ', 'ẩ', 'ẫ', 'ậ']),
+    ('e', 0, ['e', 'é', 'è', 'ẻ', 'ẽ', 'ẹ']),
+    ('e', 'e', ['ê', 'ế', 'ề', 'ể', 'ễ', 'ệ']),
+    ('i', 0, ['i', 'í', 'ì', 'ỉ', 'ĩ', 'ị']),
+    ('o', 0, ['o', 'ó', 'ò', 'ỏ', 'õ', 'ọ']),
+    ('o', 'o', ['ô', 'ố', 'ồ', 'ổ', 'ỗ', 'ộ']),
+    ('o', 'w', ['ơ', 'ớ', 'ờ', 'ở', 'ỡ', 'ợ']),
+    ('u', 0, ['u', 'ú', 'ù', 'ủ', 'ũ', 'ụ']),
+    ('u', 'w', ['ư', 'ứ', 'ừ', 'ử', 'ữ', 'ự']),
+    ('y', 0, ['y', 'ý', 'ỳ', 'ỷ', 'ỹ', 'ỵ']),
+]
+priv const TONE_KEYS: str = "zsfrxj"
+
+priv const ONSETS: str = "||b|c|ch|d|g|gh|gi|h|k|kh|l|m|n|ng|ngh|nh|p|ph|q|qu|r|s|t|th|tr|v|x|"
+priv const NUCLEI: str = "|a|e|i|o|u|y|ai|ao|au|ay|eo|eu|ia|ie|iu|oa|oe|oi|ua|ue|ui|uo|uu|uy|ye|ieu|oai|oay|oeo|uay|uoi|uou|uya|uye|uyu|yeu|"
+priv const CODAS: str = "||c|ch|m|n|ng|nh|p|t|"
+
+/// `mark` is the key that added it: a, e, o (hat), w (horn or breve), d (stroke).
+@derive(Copy)
+priv struct Letter { c: u8, mark: u8, up: bool }
+
+/// Vowels are `from..to`.
+@derive(Copy)
+priv struct Shape { from: u64, to: u64, valid: bool }
+
+priv struct Syllable {
+    ls: Vec<Letter> = []
+    tone: u64 = 0
+    /// A mark was undone by typing it twice: the rest of the word is literal.
+    plain: bool = false
+}
+
+@derive(Copy, Eq, Show)
+pub struct Style {
+    /// hòa instead of hoà.
+    pub old_tone: bool = false
+    /// A lone w becomes ư.
+    pub lone_w: bool = false
+}
+
+@derive(Eq, Show)
+pub struct Edit { pub backspaces: u64, pub text: Vec<u16> }
+
+pub struct Word {
+    pub style: Style
+    priv keys: Vec<u8> = []
+    /// Previous word, resumed once `gap` separators are deleted.
+    priv prev: Vec<u8> = []
+    priv gap: u64 = 0
+    priv lost: bool = false
+}
+
+priv fn index_in(set: str, c: u8) -> Option<u64> {
+    for i in 0..set.len() {
+        if set.byte(i) == c { return .Some(i) }
+    }
+    .None
+}
+
+priv fn is_vowel(c: u8) -> bool { index_in("aeiouy", c).is_some() }
+
+priv fn in_list(s: str, list: str) -> bool { list.contains("|$s|") }
+
+priv fn upper(u: u16) -> u16 { if u < 0x100 && u != 'đ' { u - 32 } else { u - 1 } }
+
+priv fn cased(u: u16, up: bool) -> u16 { if up { upper(u) } else { u } }
+
+priv fn Syllable.text(s: Syllable, from: u64, to: u64) -> str {
+    let out = ""
+    for i in from..to { out.push_byte(s.ls[i].c) }
+    out
+}
+
+priv fn Syllable.shape(s: Syllable) -> Shape {
+    let n = s.ls.len()
+    let from: u64 = 0
+    while from < n && !is_vowel(s.ls[from].c) { from += 1 }
+    if from == 1 && n > 2 && is_vowel(s.ls[2].c) && in_list(s.text(0, 2), "|qu|gi|") { from = 2 }
+    let to = from
+    while to < n && is_vowel(s.ls[to].c) { to += 1 }
+    let rime = if to == from { to == n } else { in_list(s.text(from, to), NUCLEI) && in_list(s.text(to, n), CODAS) }
+    Shape { from, to, valid: rime && in_list(s.text(0, from), ONSETS) }
+}
+
+priv fn Syllable.add(mut s: Syllable, c: u8, up: bool) {
+    s.ls.push(Letter { c, mark: 0, up })
+    let n = s.ls.len()
+    // thuơ + n -> thươn
+    if !s.plain && n > 2 && s.ls[n - 2].c == 'o' && s.ls[n - 2].mark == 'w' && s.ls[n - 3].c == 'u' && n - 3 >= s.shape().from {
+        s.ls[n - 3].mark = 'w'
+    }
+}
+
+priv fn Syllable.mark(mut s: Syllable, i: u64, key: u8, up: bool) {
+    if s.ls[i].mark == key {
+        s.ls[i].mark = 0
+        s.plain = true
+        s.add(key, up)
+    } else {
+        s.ls[i].mark = key
+    }
+}
+
+priv fn Syllable.last(s: Syllable, sh: Shape, c: u8) -> Option<u64> {
+    let i = sh.to
+    while i > sh.from {
+        i -= 1
+        if s.ls[i].c == c { return .Some(i) }
+    }
+    .None
+}
+
+priv fn Syllable.hat(mut s: Syllable, sh: Shape, key: u8, up: bool) -> bool {
+    if sh.to == s.ls.len() {
+        let longer = s.text(sh.from, sh.to)
+        longer.push_byte(key)
+        if in_list(longer, NUCLEI) { return false } // ngoeo
+    }
+    let .Some(i) = s.last(sh, key) else { return false }
+    if key == 'o' && i > sh.from && s.ls[i - 1].c == 'u' { s.ls[i - 1].mark = 0 }
+    s.mark(i, key, up)
+    true
+}
+
+priv fn Syllable.hook(mut s: Syllable, sh: Shape, up: bool) -> bool {
+    if in_list(s.text(sh.from, sh.to), "|uo|uoi|uou|") {
+        let (u, o) = (sh.from, sh.from + 1)
+        let open = o + 1 == s.ls.len()
+        if s.ls[o].mark == 'w' && (open || s.ls[u].mark == 'w') {
+            s.ls[u].mark = 0
+        } else if !open {
+            s.ls[u].mark = 'w'
+        }
+        s.mark(o, 'w', up)
+        return true
+    }
+    let order = if s.text(sh.from, sh.to).starts_with("oa") { "a" } else { "uoa" }
+    for k in 0..order.len() {
+        for i in sh.from..sh.to {
+            if s.ls[i].c == order.byte(k) {
+                s.mark(i, 'w', up)
+                return true
+            }
+        }
+    }
+    false
+}
+
+priv fn Syllable.set_tone(mut s: Syllable, sh: Shape, tone: u64, key: u8, up: bool) -> bool {
+    if tone == 0 {
+        let had = s.tone > 0
+        s.tone = 0
+        return had
+    }
+    if sh.from == sh.to { return false }
+    if s.tone == tone {
+        s.tone = 0
+        s.plain = true
+        s.add(key, up)
+        return true
+    }
+    // Stop endings only take sắc and nặng, so "metro" stays as typed.
+    if tone != 1 && tone != 5 && in_list(s.text(sh.to, s.ls.len()), "|c|ch|p|t|") { return false }
+    s.tone = tone
+    true
+}
+
+/// False means the key is a plain letter.
+priv fn Syllable.transform(mut s: Syllable, key: u8, up: bool, style: Style) -> bool {
+    if s.plain { return false }
+    let sh = s.shape()
+    if !sh.valid { return false }
+    if index_in(TONE_KEYS, key) is .Some(tone) { return s.set_tone(sh, tone, key, up) }
+    match key {
+        'a' | 'e' | 'o' => s.hat(sh, key, up),
+        'w' => {
+            if sh.from < sh.to { return s.hook(sh, up) }
+            if style.lone_w { s.ls.push(Letter { c: 'u', mark: 'w', up }) }
+            style.lone_w
+        }
+        'd' => {
+            if s.ls.is_empty() || s.ls[0].c != 'd' { return false }
+            s.mark(0, 'd', up)
+            true
+        }
+        _ => false,
+    }
+}
+
+priv fn Syllable.tone_at(s: Syllable, style: Style) -> u64 {
+    let sh = s.shape()
+    let i = sh.to
+    while i > sh.from {
+        i -= 1
+        if s.ls[i].mark != 0 { return i }
+    }
+    let len = sh.to - sh.from
+    if len < 2 { return sh.from }
+    let second = len > 2 || sh.to < s.ls.len() || (!style.old_tone && in_list(s.text(sh.from, sh.to), "|oa|oe|uy|"))
+    if second { sh.from + 1 } else { sh.from }
+}
+
+pub fn compose(keys: [u8], style: Style) -> Vec<u16> {
+    let s = Syllable {}
+    for k in keys {
+        let up = k < 'a'
+        let key: u8 = if up { k + 32 } else { k }
+        // "ww" turns a lone-w ư back into w.
+        if key == 'w' && style.lone_w && !s.plain && s.ls.len() == 1 && s.ls[0].c == 'u' && s.ls[0].mark == 'w' && keys[0] != 'u' && keys[0] != 'U' {
+            s.ls[0] = Letter { c: 'w', mark: 0, up: s.ls[0].up }
+            s.plain = true
+        } else if !s.transform(key, up, style) {
+            s.add(key, up)
+        }
+    }
+    let at = s.tone_at(style)
+    let out: Vec<u16> = Vec.with_capacity(s.ls.len())
+    for i in 0..s.ls.len() {
+        let l = s.ls[i]
+        let u: u16 = if l.mark == 'd' { 'đ' } else { l.c.to_u16() }
+        for v in VOWELS {
+            if v.0 == l.c && v.1 == l.mark { u = v.2[if i == at { s.tone } else { 0 }] }
+        }
+        out.push(cased(u, l.up))
+    }
+    out
+}
+
+/// Keys that produce `text`, or None when there are none, as for a literal "as".
+priv fn spell(text: [u16], style: Style) -> Option<Vec<u8>> {
+    let keys: Vec<u8> = []
+    let tone: u64 = 0
+    for u in text {
+        let found = false
+        for up in [false, true] {
+            if found { continue }
+            let shift: u8 = if up { 32 } else { 0 }
+            for v in VOWELS {
+                for t in 0..6u64 {
+                    if u == cased(v.2[t], up) {
+                        found = true
+                        keys.push(v.0 - shift)
+                        if v.1 != 0 { keys.push(v.1) }
+                        if t > 0 { tone = t }
+                    }
+                }
+            }
+            if !found && u == cased('đ', up) {
+                found = true
+                keys.push('d' - shift)
+                keys.push('d')
+            }
+        }
+        if !found { keys.push(u.to_u8()) }
+    }
+    if tone > 0 { keys.push(TONE_KEYS.byte(tone)) }
+    if compose(keys, style) == text { .Some(move keys) } else { .None }
+}
+
+pub fn Word.text(w: Word) -> Vec<u16> { if w.lost { [] } else { compose(w.keys, w.style) } }
+
+priv fn diff(old: [u16], new: [u16]) -> Edit {
+    let p: u64 = 0
+    while p < old.len() && p < new.len() && old[p] == new[p] { p += 1 }
+    Edit { backspaces: old.len() - p, text: new[p..new.len()].to_vec() }
+}
+
+pub fn Word.reset(mut w: Word) {
+    w.keys.clear()
+    w.prev.clear()
+    w.gap = 0
+    w.lost = false
+}
+
+pub fn Word.end(mut w: Word) {
+    if w.lost {
+        w.reset()
+    } else if !w.keys.is_empty() {
+        w.prev = std.mem.replace(mut w.keys, [])
+        w.gap = 1
+    } else if w.gap > 0 {
+        w.gap += 1
+    }
+}
+
+/// None means the key already types the right letter.
+pub fn Word.key(mut w: Word, c: u8) -> Option<Edit> {
+    if w.lost || w.keys.len() >= MAX_KEYS {
+        w.lost = true
+        return .None
+    }
+    let old = compose(w.keys, w.style)
+    w.keys.push(c)
+    let new = compose(w.keys, w.style)
+    let e = diff(old, new)
+    if e.backspaces == 0 && e.text.len() == 1 && e.text[0] == c.to_u16() { .None } else { .Some(move e) }
+}
+
+/// The app deletes the character itself; this only updates the word.
+pub fn Word.backspace(mut w: Word) {
+    if w.lost { return }
+    if w.keys.is_empty() {
+        if w.gap > 0 {
+            w.gap -= 1
+            if w.gap == 0 { w.keys = std.mem.replace(mut w.prev, []) }
+        }
+        return
+    }
+    let text = compose(w.keys, w.style)
+    text.truncate(text.len() - 1)
+    match spell(text, w.style) {
+        .Some(keys) => { w.keys = keys.clone() }
+        .None => { w.lost = true }
+    }
+}

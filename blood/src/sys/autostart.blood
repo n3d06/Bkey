@@ -1,0 +1,24 @@
+namespace bkey
+
+priv const RUN_KEY: str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run"
+priv const RUN_NAME: str = "Bkey"
+
+priv fn own_path() -> str needs { Win } {
+    let path: Vec<u16> = Vec.filled(1024, 0)
+    let len = Win.get_module_file_name(0, mut path, 1024)
+    std.sys.utf16_slice_to_utf8(path[0..len.to_u64()]) ?? ""
+}
+
+/// False after the exe moves, so turning it on again fixes the path.
+priv fn starts_with_windows() -> bool needs { Win } {
+    let value: Vec<u16> = Vec.filled(1100, 0)
+    let size: u32 = 2200
+    if Win.reg_get_string(HKEY_CURRENT_USER, wide(RUN_KEY), wide(RUN_NAME), RRF_RT_REG_SZ, 0, mut value, mut size) != 0 || size < 2 { return false }
+    (std.sys.utf16_slice_to_utf8(value[0..size.to_u64() / 2 - 1]) ?? "") == "\"${own_path()}\""
+}
+
+priv fn start_with_windows(on: bool) -> bool needs { Win } {
+    if !on { return Win.reg_delete(HKEY_CURRENT_USER, wide(RUN_KEY), wide(RUN_NAME)) == 0 }
+    let value = wide("\"${own_path()}\"")
+    Win.reg_set_string(HKEY_CURRENT_USER, wide(RUN_KEY), wide(RUN_NAME), 1, value, value.len().to_u32() * 2) == 0
+}

@@ -1,0 +1,16 @@
+namespace bkey
+
+test "saving keeps what the lists cannot show and refuses unreadable files" {
+    provide { std.sys.MemFs, std.sys.Env.Test } {
+        std.sys.Fs.make_dir_all(data_dir())?
+        let path = "${data_dir()}\\macro.txt"
+        assert save("macro.txt", "a - b\r\n")
+        assert std.sys.Fs.read_text(path)? == "a - b\r\n"
+        std.sys.write_text(path, "# note\r\nold - x\r\n\r\nbroken\r\n")?
+        assert save("macro.txt", "vn - Việt Nam\r\n")
+        assert std.sys.Fs.read_text(path)? == "# note\r\nbroken\r\nvn - Việt Nam\r\n"
+        std.sys.Fs.write(path, [0xFF, 0xFE, 0x41, 0x00])?
+        assert !save("macro.txt", "lost")
+        assert std.sys.Fs.read(path)?.len() == 4
+    }
+}

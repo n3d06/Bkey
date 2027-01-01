@@ -1,0 +1,93 @@
+namespace bkey
+
+/// Tags the keys we send ourselves.
+priv const MAGIC: u64 = 0x4754_5631
+priv const LLKHF_UP: u32 = 0x80
+priv const KEYEVENTF_KEYUP: u32 = 2
+priv const KEYEVENTF_UNICODE: u32 = 4
+
+priv fn key_input(vk: u16, scan: u16, flags: u32) -> Input {
+    Input { kind: 1, pad: 0, vk, scan, flags, time: 0, pad2: 0, extra: MAGIC, tail: 0 }
+}
+
+priv fn tap(mut out: Vec<Input>, vk: u16, scan: u16, flags: u32) {
+    out.push(key_input(vk, scan, flags))
+    out.push(key_input(vk, scan, flags | KEYEVENTF_KEYUP))
+}
+
+priv fn inputs(e: Edit, suggests: bool) -> Vec<Input> {
+    let out: Vec<Input> = []
+    let extra = suggests && e.backspaces > 0
+    if extra { tap(mut out, 0, ' ', KEYEVENTF_UNICODE) }
+    for _ in 0..(if extra { e.backspaces + 1 } else { e.backspaces }) { tap(mut out, VK_BACK.to_u16(), 0x0E, 0) }
+    for u in e.text {
+        if u == '\n' {
+            // Plain Enter would send the message in chat apps.
+            out.push(key_input(0xA0, 0x2A, 0))
+            tap(mut out, VK_RETURN.to_u16(), 0x1C, 0)
+            out.push(key_input(0xA0, 0x2A, KEYEVENTF_KEYUP))
+        } else {
+            tap(mut out, 0, u, KEYEVENTF_UNICODE)
+        }
+    }
+    out
+}
+
+priv fn is_down(vk: i32) -> bool needs { Win } { Win.get_async_key_state(vk) < 0 }
+
+pub fn App.on_key(mut a: App, k: KbdHook) -> Action needs { Win } {
+    let up = k.flags & LLKHF_UP != 0
+    if !up {
+        if Win.get_foreground_window() != a.target {
+            let _ = Win.post_message(a.window, WM_RETARGET, 0, 0)
+            a.engine.reset()
+        }
+        // shortcut: the low bit is lost if another app polls the mouse too, use Raw Input if that matters
+        if Win.get_async_key_state(1) & 1 != 0 { a.engine.reset() }
+    }
+    let ctrl = is_down(0x11)
+    a.engine.key(Key {
+        vk: k.vk
+        up
+        shift: is_down(0x10)
+        caps: Win.get_key_state(VK_CAPITAL.to_i32()) & 1 != 0
+        ctrl
+        command: ctrl || is_down(0x12) || is_down(0x5B) || is_down(0x5C)
+    })
+}
+
+/// True swallows the key.
+priv fn handle_key(k: KbdHook) -> bool needs { Win } {
+    let raw = Win.get_window_long_ptr(find_self(), GWLP_USERDATA).to_u64()
+    let .Some(a) = std.hot.try_box_take<App>(raw) else { return false }
+    let action = a.on_key(k)
+    // Explorer may answer slowly, so the icon is not updated inside the hook.
+    if action == .Toggled { let _ = Win.post_message(a.window, WM_REFRESH, 0, 0) }
+    let suggests = a.suggests
+    // SendInput re-enters the hook, so the state goes back first.
+    let _ = std.hot.try_box_put<App>(raw, move a)
+    match action {
+        .Pass | .Toggled => false,
+        .Replace(e) => send(e, suggests),
+        .Expand(e) => {
+            let _ = send(e, suggests)
+            false
+        }
+    }
+}
+
+priv fn send(e: Edit, suggests: bool) -> bool needs { Win } {
+    let keys = inputs(e, suggests)
+    Win.send_input(keys.len().to_u32(), keys, 40) > 0
+}
+
+@c_fn("gtv_keyboard_proc")
+pub fn keyboard_proc(code: i32, wp: u64, lp: i64) -> i64 {
+    provide { std.Unsafe, Win } {
+        if code == 0 {
+            let k = std.ffi.Ptr.from_raw<KbdHook>(lp.to_u64()).read()
+            if k.extra != MAGIC && handle_key(k) { return 1 }
+        }
+        Win.call_next_hook(0, code, wp, lp)
+    }
+}

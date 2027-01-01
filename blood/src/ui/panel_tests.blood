@@ -1,0 +1,35 @@
+namespace bkey
+
+test "view survives packing" {
+    for v in [View { options: 0xFFFF_FFFF, page: 2, games_open: true, macros_changed: false, apps_changed: true, top: 65535, hot: 52 }, View { options: 0x2000C, page: 0, games_open: false, macros_changed: true, apps_changed: false, top: 0, hot: 0 }] {
+        assert View.unpack(v.pack()) == v
+    }
+}
+
+test "round box" {
+    let p = round_box(20, 10, 4.0, 0x112233, 0xFF0000, 0xFFFFFF)
+    assert p.len() == 200
+    assert p[0] == 0xFFFFFF
+    assert p[10] == 0xFF0000
+    assert p[5 * 20 + 10] == 0x112233
+}
+
+test "scroll thumb" {
+    assert thumb(200, 5, 10, 0) == (0, 0)
+    assert thumb(200, 20, 10, 0) == (0, 100)
+    assert thumb(200, 20, 10, 10) == (100, 100)
+    for top in 0i32..11 { assert row_at(200, 20, 10, thumb(200, 20, 10, top).0 + 50) == top }
+    assert row_at(200, 20, 10, -500) == 0 && row_at(200, 20, 10, 5000) == 10
+}
+
+test "tint keeps white and the shape" {
+    let p = tint([0xFFFFFF, 0xB85F00, 0xDCAF80], ACCENT)
+    assert p[0] == CARD && p[1] == ACCENT
+    assert p[2] != CARD && p[2] != ACCENT
+}
+
+test "row cells" {
+    assert row_cells(macro_line("vn", "Việt\r\nNam")) == ("vn", "Việt⏎Nam")
+    assert row_cells("a\tb\tc") == ("a", "b\tc")
+    assert row_cells("code.exe") == ("code.exe", "")
+}

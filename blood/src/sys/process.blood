@@ -1,0 +1,14 @@
+namespace bkey
+
+priv fn exe_path(w: u64) -> str needs { Win } {
+    let pid: u32 = 0
+    let _ = Win.get_window_pid(w, mut pid)
+    let h = Win.open_process(0x1000, 0, pid)
+    if h == 0 { return "" }
+    let path: Vec<u16> = Vec.filled(1024, 0)
+    let len: u32 = 1024
+    let ok = Win.process_path(h, 0, mut path, mut len)
+    let _ = Win.close_handle(h)
+    if ok == 0 { return "" }
+    std.text.lower(std.sys.utf16_slice_to_utf8(path[0..len.to_u64()]) ?? "")
+}

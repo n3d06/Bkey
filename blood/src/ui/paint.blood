@@ -1,0 +1,166 @@
+/// Drawing for the settings window. Colors are 0xRRGGBB.
+namespace bkey
+
+priv const SIDE: u32 = 0xB0152D
+priv const SIDE_PICKED: u32 = 0x8A0F22
+priv const SIDE_TEXT: u32 = 0xFFE3DD
+priv const ACCENT: u32 = 0xC81B35
+priv const ACCENT_DOWN: u32 = 0x9E1429
+priv const PAPER: u32 = 0xFBF7F4
+priv const CARD: u32 = 0xFFFFFF
+priv const LINE: u32 = 0xE8DCD6
+priv const INK: u32 = 0x2B1A1C
+priv const MUTED: u32 = 0x75605F
+priv const HOVER: u32 = 0xF8EAE6
+priv const PICKED: u32 = 0xFBE4E1
+priv const THUMB: u32 = 0xD9A9A6
+priv const OFF: u32 = 0xB3A29E
+priv const DT_LINE: u32 = 0x8824
+priv const DT_CENTER: u32 = 1
+priv const DT_RIGHT: u32 = 2
+priv const DC_BRUSH: i32 = 18
+
+/// Win32 wants blue and red swapped.
+priv fn colorref(c: u32) -> u32 { (c & 0xFF) << 16 | (c & 0xFF00) | c >> 16 }
+
+/// The stock brush in this color, so nothing has to be freed.
+priv fn brush(dc: u64, c: u32) -> u64 needs { Win } {
+    let _ = Win.set_dc_brush_color(dc, colorref(c))
+    Win.get_stock_object(DC_BRUSH)
+}
+
+priv fn fill(dc: u64, r: Rect, c: u32) needs { Win } { let _ = Win.fill_rect(dc, r, brush(dc, c)) }
+
+priv fn rect(x: i32, y: i32, w: i32, h: i32) -> Rect { Rect { left: x, top: y, right: x + w, bottom: y + h } }
+
+pub fn mix(a: u32, b: u32, t: f64) -> u32 {
+    let out: u32 = 0
+    for shift in [16u32, 8, 0] {
+        let (x, y) = ((a >> shift & 0xFF).to_f64(), (b >> shift & 0xFF).to_f64())
+        out = out << 8 | (x + (y - x) * t + 0.5).to_u32()
+    }
+    out
+}
+
+/// Smooth rounded box with a one pixel border; GDI's own RoundRect has jagged corners.
+pub fn round_box(w: i32, h: i32, radius: f64, inside: u32, border: u32, behind: u32) -> Vec<u32> {
+    let (hw, hh) = (w.to_f64() / 2.0, h.to_f64() / 2.0)
+    let out: Vec<u32> = []
+    let k = radius.to_i32() + 1
+    for y in 0..h {
+        for x in 0..w {
+            if x >= k && x < w - k && y >= k && y < h - k {
+                out.push(inside)
+                continue
+            }
+            let dx = std.f64.abs(x.to_f64() + 0.5 - hw) - hw + radius
+            let dy = std.f64.abs(y.to_f64() + 0.5 - hh) - hh + radius
+            let (ox, oy) = (if dx > 0.0 { dx } else { 0.0 }, if dy > 0.0 { dy } else { 0.0 })
+            let edge = if dx > 0.0 || dy > 0.0 { std.f64.sqrt(ox * ox + oy * oy) } else if dx > dy { dx } else { dy }
+            let d = edge - radius
+            out.push(mix(mix(behind, border, clamp01(0.5 - d)), inside, clamp01(-0.5 - d)))
+        }
+    }
+    out
+}
+
+priv fn draw_box(dc: u64, r: Rect, radius: i32, inside: u32, border: u32, behind: u32) needs { Win } {
+    let (w, h) = (r.right - r.left, r.bottom - r.top)
+    if w <= 0 || h <= 0 { return }
+    let info = BitmapInfo { size: 40, width: w, height: -h, planes: 1, bits: 32, compression: 0, image: 0, xppm: 0, yppm: 0, used: 0, important: 0 }
+    let pixels = round_box(w, h, radius.to_f64(), inside, border, behind)
+    let _ = Win.set_dib_bits(dc, r.left, r.top, w.to_u32(), h.to_u32(), 0, 0, 0, h.to_u32(), pixels, info, 0)
+}
+
+@derive(Copy)
+priv struct Buffer { dc: u64, bitmap: u64, old: u64 }
+
+/// A bitmap in memory with the same coordinates as `r` on screen.
+priv fn open_buffer(screen: u64, r: Rect) -> Buffer needs { Win } {
+    let dc = Win.create_memory_dc(screen)
+    let bitmap = Win.create_bitmap(screen, r.right - r.left, r.bottom - r.top)
+    let old = Win.select_object(dc, bitmap)
+    let _ = Win.set_origin(dc, -r.left, -r.top, 0)
+    Buffer { dc, bitmap, old }
+}
+
+priv fn close_buffer(screen: u64, r: Rect, b: Buffer) needs { Win } {
+    let _ = Win.copy_bits(screen, r.left, r.top, r.right - r.left, r.bottom - r.top, b.dc, r.left, r.top, 0xCC0020)
+    let _ = Win.select_object(b.dc, b.old)
+    let _ = Win.delete_object(b.bitmap)
+    let _ = Win.delete_dc(b.dc)
+}
+
+/// One line, centered vertically, cut with an ellipsis.
+priv fn draw_text(dc: u64, s: str, r: Rect, font: u64, color: u32, align: u32) needs { Win } {
+    let _ = Win.select_object(dc, font)
+    let _ = Win.set_bk_mode(dc, 1)
+    let _ = Win.set_text_color(dc, colorref(color))
+    let box = r
+    let _ = Win.draw_text(dc, wide(s), -1, mut box, DT_LINE | align)
+}
+
+priv fn draw_switch(dc: u64, r: Rect, on: bool, hot: bool, behind: u32, dpi: i32) needs { Win } {
+    let (w, h, gap) = (px(36, dpi), px(20, dpi), px(3, dpi))
+    let (x, y) = (r.right - w, (r.top + r.bottom - h) / 2)
+    let color = if on { ACCENT } else { OFF }
+    let track = if hot { mix(color, INK, 0.2) } else { color }
+    draw_box(dc, rect(x, y, w, h), h / 2, track, track, behind)
+    let knob = h - gap * 2
+    draw_box(dc, rect(if on { x + w - gap - knob } else { x + gap }, y + gap, knob, knob), knob / 2, CARD, CARD, track)
+}
+
+/// Windows' own checkbox, with the system accent color turned red.
+priv fn draw_tick(w: u64, dc: u64, r: Rect, on: bool, dpi: i32) needs { Win } {
+    let state = if on { 5 } else { 1 }
+    let theme = Win.open_theme(w, wide("Button"), dpi.to_u32())
+    let size = Size { cx: px(13, dpi), cy: px(13, dpi) }
+    let _ = Win.theme_part_size(theme, dc, 3, state, 0, 1, mut size)
+    let b = rect(r.left + px(4, dpi), (r.top + r.bottom - size.cy) / 2, size.cx, size.cy)
+    if theme == 0 {
+        draw_box(dc, b, px(3, dpi), if on { ACCENT } else { CARD }, INK, CARD)
+        return
+    }
+    let _ = Win.draw_theme(theme, dc, 3, state, b, 0)
+    let _ = Win.close_theme(theme)
+    if !on { return }
+    let pixels: Vec<u32> = []
+    for y in b.top..b.bottom { for x in b.left..b.right { pixels.push(Win.get_pixel(dc, x, y)) } }
+    let red = tint(pixels, ACCENT)
+    let i: u64 = 0
+    for y in b.top..b.bottom {
+        for x in b.left..b.right {
+            let _ = Win.set_pixel(dc, x, y, colorref(red[i]))
+            i += 1
+        }
+    }
+}
+
+/// Every pixel is a blend of white and one color; swap that color.
+pub fn tint(pixels: Vec<u32>, color: u32) -> Vec<u32> {
+    let depths: Vec<u32> = []
+    let most: u32 = 1
+    for p in pixels {
+        let low = std.num.min(p & 0xFF, std.num.min(p >> 8 & 0xFF, p >> 16 & 0xFF))
+        depths.push(255 - low)
+        most = std.num.max(most, 255 - low)
+    }
+    let out: Vec<u32> = []
+    for d in depths { out.push(mix(CARD, color, d.to_f64() / most.to_f64())) }
+    out
+}
+
+/// Offset and length of the scroll thumb; length 0 when everything fits.
+pub fn thumb(track: i32, count: i32, rows: i32, top: i32) -> (i32, i32) {
+    if count <= rows || rows <= 0 { return (0, 0) }
+    let len = std.num.max(track * rows / count, std.num.min(24, track))
+    ((track - len) * std.num.min(top, count - rows) / (count - rows), len)
+}
+
+/// The first row to show when the middle of the thumb is dragged to `y`.
+pub fn row_at(track: i32, count: i32, rows: i32, y: i32) -> i32 {
+    let (_, len) = thumb(track, count, rows, 0)
+    if len == 0 || track <= len { return 0 }
+    let at = (y - len / 2) * (count - rows) + (track - len) / 2
+    std.num.max(0, std.num.min(at / (track - len), count - rows))
+}

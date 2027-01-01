@@ -1,0 +1,43 @@
+namespace bkey
+
+priv const SM_CXSMICON: i32 = 49
+priv const NIM_ADD: u32 = 0
+priv const NIM_MODIFY: u32 = 1
+priv const NIM_DELETE: u32 = 2
+
+/// Waits for Explorer, and keys still arrive meanwhile: never call it while the App is taken out of its box.
+priv fn show_icon(w: u64, enabled: bool, excluded: bool, msg: u32) needs { Win } {
+    let on = enabled && !excluded
+    let tip: [u16; 128] = [0; 128]
+    let text = wide(if excluded {
+        "Bkey - Tắt trong ứng dụng này"
+    } else if on {
+        "Bkey - Đang gõ tiếng Việt (Ctrl+Shift)"
+    } else {
+        "Bkey - Đang tắt (Ctrl+Shift)"
+    })
+    for i in 0..text.len() { tip[i] = text[i] }
+    let size = Win.get_system_metrics(SM_CXSMICON)
+    let light = reg_dword("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "SystemUsesLightTheme", 0) != 0
+    let pixels = draw_letter(on, size.to_u64(), if light { 0 } else { 255 })
+    let mask: Vec<u8> = Vec.filled(size.to_u64() * size.to_u64(), 0)
+    let icon = Win.create_icon(Win.get_module_handle(0), size, size, 1, 32, mask, pixels)
+    let _ = Win.notify_icon(msg, TrayIcon {
+        size: std.mem.size_of<TrayIcon>().to_u32()
+        hwnd: w
+        id: 1
+        flags: 7
+        message: WM_TRAY
+        icon
+        tip
+        state: 0
+        state_mask: 0
+        info: [0; 256]
+        version: 0
+        info_title: [0; 64]
+        info_flags: 0
+        guid: [0; 4]
+        balloon_icon: 0
+    })
+    let _ = Win.destroy_icon(icon)
+}

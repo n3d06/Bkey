@@ -1,0 +1,11 @@
+namespace bkey
+
+test "every sent key is released" {
+    let keys = inputs(Edit { backspaces: 2, text: utf16("ế") }, true)
+    assert keys.len() == 10
+    for i in 0..keys.len() / 2 {
+        assert keys[i * 2].flags & KEYEVENTF_KEYUP == 0
+        assert keys[i * 2 + 1].flags == keys[i * 2].flags | KEYEVENTF_KEYUP
+        assert keys[i * 2].extra == MAGIC
+    }
+}

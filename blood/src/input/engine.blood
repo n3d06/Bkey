@@ -1,0 +1,119 @@
+/// Keys must never get stuck in games: key-ups always pass, auto-repeats are never replaced,
+/// and real keys are never held back and replayed.
+namespace bkey
+
+pub const VK_BACK: u32 = 0x08
+pub const VK_TAB: u32 = 0x09
+pub const VK_RETURN: u32 = 0x0D
+pub const VK_SPACE: u32 = 0x20
+pub const VK_CAPITAL: u32 = 0x14
+
+@derive(Copy)
+pub struct Key {
+    pub vk: u32
+    pub up: bool = false
+    pub shift: bool = false
+    pub caps: bool = false
+    pub ctrl: bool = false
+    /// Ctrl, Alt or Win is down.
+    pub command: bool = false
+}
+
+@derive(Eq, Show)
+pub enum Action {
+    Pass,
+    Toggled,
+    /// Swallow the key and send the edit.
+    Replace { edit: Edit },
+    /// Send the edit, then let the key through.
+    Expand { edit: Edit },
+}
+
+pub struct Engine {
+    pub enabled: bool = true
+    pub macros: Vec<Macro> = []
+    priv word: Word
+    priv held: [bool; 256] = [false; 256]
+    /// Only Ctrl and Shift are down.
+    priv combo: bool = false
+}
+
+pub fn Engine.new(style: Style) -> Engine { Engine { word: Word { style } } }
+
+priv fn is_ctrl(vk: u32) -> bool { vk == 0x11 || vk == 0xA2 || vk == 0xA3 }
+
+priv fn is_shift(vk: u32) -> bool { vk == 0x10 || vk == 0xA0 || vk == 0xA1 }
+
+priv fn is_digit_or_punct(vk: u32) -> bool {
+    vk == VK_SPACE || (vk >= '0' && vk <= '9') || (vk >= 0x60 && vk <= 0x6F) || (vk >= 0xBA && vk <= 0xC0)
+        || (vk >= 0xDB && vk <= 0xDF) || vk == 0xE2
+}
+
+priv fn ends_macro(vk: u32) -> bool {
+    vk == VK_TAB || vk == VK_RETURN || (is_digit_or_punct(vk) && !(vk >= '0' && vk <= '9') && !(vk >= 0x60 && vk <= 0x69))
+}
+
+priv fn Engine.expansion(e: Engine) -> Option<Edit> {
+    let word = e.word.text()
+    if word.is_empty() || e.macros.is_empty() { return .None }
+    let .Some(text) = expand(e.macros, std.sys.utf16_slice_to_utf8(word) ?? "") else { return .None }
+    let units = wide(text)
+    units.truncate(units.len() - 1)
+    .Some(Edit { backspaces: word.len(), text: units })
+}
+
+pub fn Engine.reset(mut e: Engine) {
+    e.word.reset()
+    e.combo = false
+}
+
+pub fn Engine.toggle(mut e: Engine) {
+    e.enabled = !e.enabled
+    e.reset()
+}
+
+pub fn Engine.key(mut e: Engine, k: Key) -> Action {
+    if k.vk > 255 { return .Pass }
+    let i = k.vk.to_u64()
+    let modifier = is_ctrl(k.vk) || is_shift(k.vk)
+    if k.up {
+        e.held[i] = false
+        if !modifier || !std.mem.replace(mut e.combo, false) { return .Pass }
+        e.toggle()
+        return .Toggled
+    }
+    let repeat = e.held[i]
+    e.held[i] = true
+    if modifier {
+        if !repeat { e.combo = (k.ctrl || is_ctrl(k.vk)) && (k.shift || is_shift(k.vk)) }
+        return .Pass
+    }
+    e.combo = false
+    if !e.enabled || k.vk == VK_CAPITAL { return .Pass }
+    if repeat && k.vk != VK_BACK || k.command {
+        e.word.reset()
+        return .Pass
+    }
+    if k.vk >= 'A' && k.vk <= 'Z' {
+        let edit = e.word.key(if k.shift != k.caps { k.vk.to_u8() } else { k.vk.to_u8() + 32 })
+        return match move edit {
+            .Some(x) => .Replace(x),
+            .None => .Pass,
+        }
+    }
+    if ends_macro(k.vk) {
+        if e.expansion() is .Some(x) {
+            let edit = x.clone()
+            e.word.reset()
+            return .Expand(edit)
+        }
+    }
+    if k.vk == VK_BACK {
+        e.word.backspace()
+    } else if is_digit_or_punct(k.vk) {
+        e.word.end()
+    } else {
+        e.word.reset()
+    }
+    .Pass
+}

@@ -1,0 +1,177 @@
+namespace bkey
+
+@derive(Copy) @repr(C)
+pub struct KbdHook { vk: u32, scan: u32, flags: u32, time: u32, extra: u64 }
+
+/// INPUT holding a KEYBDINPUT; `tail` pads it to the size of the union.
+@derive(Copy) @repr(C)
+pub struct Input { kind: u32, pad: u32, vk: u16, scan: u16, flags: u32, time: u32, pad2: u32, extra: u64, tail: u64 }
+
+@derive(Copy) @repr(C)
+pub struct Msg { hwnd: u64, message: u32, wp: u64, lp: i64, time: u32, x: i32, y: i32, private: u32 }
+
+@derive(Copy) @repr(C)
+pub struct Point { x: i32, y: i32 }
+
+@derive(Copy) @repr(C)
+pub struct TrayIcon {
+    size: u32
+    hwnd: u64
+    id: u32
+    flags: u32
+    message: u32
+    icon: u64
+    tip: [u16; 128]
+    state: u32
+    state_mask: u32
+    info: [u16; 256]
+    version: u32
+    info_title: [u16; 64]
+    info_flags: u32
+    guid: [u32; 4]
+    balloon_icon: u64
+}
+
+@derive(Copy) @repr(C)
+pub struct Rect { left: i32, top: i32, right: i32, bottom: i32 }
+
+@derive(Copy) @repr(C)
+pub struct MonitorInfo { size: u32, monitor: Rect, work: Rect, flags: u32 }
+
+@derive(Copy) @repr(C)
+pub struct ActCtx { size: u32, flags: u32, source: u64, arch: u16, lang: u16, pad: u32, folder: u64, resource: u64, app: u64, module: u64 }
+
+@derive(Copy) @repr(C)
+pub struct DrawItem { kind: u32, id: u32, item: u32, action: u32, state: u32, pad: u32, window: u64, dc: u64, rect: Rect, data: u64 }
+
+@derive(Copy) @repr(C)
+pub struct BitmapInfo { size: u32, width: i32, height: i32, planes: u16, bits: u16, compression: u32, image: u32, xppm: i32, yppm: i32, used: u32, important: u32 }
+
+@derive(Copy) @repr(C)
+pub struct Size { cx: i32, cy: i32 }
+
+@derive(Copy) @repr(C)
+pub struct OpenFile { size: u32, pad: u32, owner: u64, module: u64, filter: u64, custom: u64, custom_max: u32, filter_index: u32, file: u64, file_max: u32, pad2: u32, name: u64, name_max: u32, pad3: u32, folder: u64, title: u64, flags: u32, offset: u16, extension: u16, default: u64, data: i64, hook: u64, template: u64, reserved: u64, reserved2: u32, flags_ex: u32 }
+
+pub extern service Procs {
+    @c_symbol("gtv_keyboard_proc") fn keyboard() -> std.ffi.CFn<fn(i32, u64, i64) -> i64>
+    @c_symbol("gtv_foreground_proc") fn foreground() -> std.ffi.CFn<fn(u64, u32, u64, i32, i32, u32, u32)>
+    @c_symbol("gtv_panel_proc") fn panel() -> std.ffi.CFn<fn(u64, u32, u64, i64) -> i64>
+    @c_symbol("gtv_popup_proc") fn popup() -> std.ffi.CFn<fn(u64, u32, u64, i64) -> i64>
+    @c_symbol("gtv_window_proc") fn window() -> std.ffi.CFn<fn(u64, u32, u64, i64) -> i64>
+}
+
+pub extern service Win {
+    fn activate_act_ctx(context: u64, mut cookie: u64) -> i32 = "ActivateActCtx"
+    fn adjust_window_rect(mut r: Rect, style: u32, menu: i32, ex: u32, dpi: u32) -> i32 = "AdjustWindowRectExForDpi"
+    fn allow_foreground(pid: u32) -> i32 = "AllowSetForegroundWindow"
+    fn call_next_hook(hook: u64, code: i32, wp: u64, lp: i64) -> i64 = "CallNextHookEx"
+    fn close_handle(h: u64) -> i32 = "CloseHandle"
+    fn close_theme(theme: u64) -> i32 = "CloseThemeData"
+    fn copy_bits(to: u64, x: i32, y: i32, w: i32, h: i32, from: u64, sx: i32, sy: i32, how: u32) -> i32 = "BitBlt"
+    fn copy_memory(to: u64, @ptr from: [u16], bytes: u64) = "RtlMoveMemory"
+    fn create_act_ctx(c: ActCtx) -> u64 = "CreateActCtxW"
+    fn create_bitmap(dc: u64, w: i32, h: i32) -> u64 = "CreateCompatibleBitmap"
+    fn create_font(h: i32, w: i32, esc: i32, angle: i32, weight: i32, italic: u32, underline: u32, strike: u32, charset: u32, out: u32, clip: u32, quality: u32, pitch: u32, @ptr name: [u16]) -> u64 = "CreateFontW"
+    fn create_icon(module: u64, w: i32, h: i32, planes: u8, bits: u8, @ptr mask: [u8], @ptr color: [u8]) -> u64 = "CreateIcon"
+    fn create_memory_dc(dc: u64) -> u64 = "CreateCompatibleDC"
+    fn create_mutex(attrs: u64, owner: i32, @ptr name: [u16]) -> u64 = "CreateMutexW"
+    fn create_window(ex: u32, @ptr class: [u16], @ptr title: [u16], style: u32, x: i32, y: i32, w: i32, h: i32, parent: u64, menu: u64, module: u64, param: u64) -> u64 = "CreateWindowExW"
+    fn def_dlg_proc(w: u64, msg: u32, wp: u64, lp: i64) -> i64 = "DefDlgProcW"
+    fn def_window_proc(w: u64, msg: u32, wp: u64, lp: i64) -> i64 = "DefWindowProcW"
+    fn delete_dc(dc: u64) -> i32 = "DeleteDC"
+    fn delete_object(h: u64) -> i32 = "DeleteObject"
+    fn destroy_icon(icon: u64) -> i32 = "DestroyIcon"
+    fn destroy_window(w: u64) -> i32 = "DestroyWindow"
+    fn is_window(w: u64) -> i32 = "IsWindow"
+    fn dispatch_message(msg: Msg) -> i64 = "DispatchMessageW"
+    fn draw_text(dc: u64, @ptr text: [u16], len: i32, mut r: Rect, flags: u32) -> i32 = "DrawTextW"
+    fn draw_theme(theme: u64, dc: u64, part: i32, state: i32, r: Rect, clip: u64) -> i32 = "DrawThemeBackground"
+    fn enable_window(w: u64, on: i32) -> i32 = "EnableWindow"
+    fn fill_rect(dc: u64, r: Rect, brush: u64) -> i32 = "FillRect"
+    fn find_window(@ptr class: [u16], @ptr title: [u16]) -> u64 = "FindWindowW"
+    fn frame_rect(dc: u64, r: Rect, brush: u64) -> i32 = "FrameRect"
+    fn get_active_window() -> u64 = "GetActiveWindow"
+    fn get_async_key_state(vk: i32) -> i16 = "GetAsyncKeyState"
+    fn get_capture() -> u64 = "GetCapture"
+    fn get_client_rect(w: u64, mut r: Rect) -> i32 = "GetClientRect"
+    fn get_current_thread() -> u64 = "GetCurrentThread"
+    fn get_cursor_pos(mut p: Point) -> i32 = "GetCursorPos"
+    fn get_dc(w: u64) -> u64 = "GetDC"
+    fn get_dlg_ctrl_id(w: u64) -> i32 = "GetDlgCtrlID"
+    fn get_dlg_item(w: u64, id: i32) -> u64 = "GetDlgItem"
+    fn get_dpi_for_window(w: u64) -> u32 = "GetDpiForWindow"
+    fn get_focus() -> u64 = "GetFocus"
+    fn get_foreground_window() -> u64 = "GetForegroundWindow"
+    fn get_key_state(vk: i32) -> i16 = "GetKeyState"
+    fn get_last_error() -> u32 = "GetLastError"
+    fn get_message(mut msg: Msg, w: u64, min: u32, max: u32) -> i32 = "GetMessageW"
+    fn get_module_file_name(module: u64, @ptr mut path: [u16], size: u32) -> u32 = "GetModuleFileNameW"
+    fn get_module_handle(name: u64) -> u64 = "GetModuleHandleW"
+    fn get_monitor_info(monitor: u64, mut info: MonitorInfo) -> i32 = "GetMonitorInfoW"
+    fn get_pixel(dc: u64, x: i32, y: i32) -> u32 = "GetPixel"
+    fn get_stock_object(i: i32) -> u64 = "GetStockObject"
+    fn get_system_directory(@ptr mut path: [u16], size: u32) -> u32 = "GetSystemDirectoryW"
+    fn get_system_metrics(index: i32) -> i32 = "GetSystemMetrics"
+    fn get_window_long_ptr(w: u64, index: i32) -> i64 = "GetWindowLongPtrW"
+    fn get_window_pid(w: u64, mut pid: u32) -> u32 = "GetWindowThreadProcessId"
+    fn get_window_rect(w: u64, mut r: Rect) -> i32 = "GetWindowRect"
+    fn get_window_text(w: u64, @ptr mut text: [u16], size: i32) -> i32 = "GetWindowTextW"
+    fn get_window_text_length(w: u64) -> i32 = "GetWindowTextLengthW"
+    fn is_dialog_message(w: u64, msg: Msg) -> i32 = "IsDialogMessageW"
+    fn kill_timer(w: u64, id: u64) -> i32 = "KillTimer"
+    fn load_icon(module: u64, id: u64) -> u64 = "LoadIconW"
+    fn load_library(@ptr path: [u16]) -> u64 = "LoadLibraryW"
+    fn local_alloc(flags: u32, size: u64) -> u64 = "LocalAlloc"
+    fn local_free(p: u64) -> u64 = "LocalFree"
+    fn monitor_from_point(move p: Point, flags: u32) -> u64 = "MonitorFromPoint"
+    fn notify_icon(msg: u32, icon: TrayIcon) -> i32 = "Shell_NotifyIconW"
+    fn open_file(dialog: OpenFile) -> i32 = "GetOpenFileNameW"
+    fn open_process(access: u32, inherit: i32, pid: u32) -> u64 = "OpenProcess"
+    fn open_theme(w: u64, @ptr class: [u16], dpi: u32) -> u64 = "OpenThemeDataForDpi"
+    fn post_message(w: u64, msg: u32, wp: u64, lp: i64) -> i32 = "PostMessageW"
+    fn post_quit_message(code: i32) = "PostQuitMessage"
+    fn process_path(h: u64, flags: u32, @ptr mut path: [u16], mut len: u32) -> i32 = "QueryFullProcessImageNameW"
+    fn read_memory(@ptr mut to: [u16], from: u64, bytes: u64) = "RtlMoveMemory"
+    fn read_text(w: u64, msg: u32, row: u64, @ptr mut text: [u16]) -> i64 = "SendMessageW"
+    fn redraw(w: u64, r: u64, clip: u64, flags: u32) -> i32 = "RedrawWindow"
+    fn redraw_part(w: u64, r: Rect, clip: u64, flags: u32) -> i32 = "RedrawWindow"
+    fn reg_close(key: u64) -> i32 = "RegCloseKey"
+    fn reg_delete(root: u64, @ptr key: [u16], @ptr name: [u16]) -> i32 = "RegDeleteKeyValueW"
+    fn reg_enum_key(key: u64, index: u32, @ptr mut name: [u16], mut len: u32, reserved: u64, class: u64, class_len: u64, time: u64) -> i32 = "RegEnumKeyExW"
+    fn reg_get_dword(root: u64, @ptr key: [u16], @ptr name: [u16], flags: u32, kind: u64, mut value: u32, mut size: u32) -> i32 = "RegGetValueW"
+    fn reg_get_string(root: u64, @ptr key: [u16], @ptr name: [u16], flags: u32, kind: u64, @ptr mut value: [u16], mut size: u32) -> i32 = "RegGetValueW"
+    fn reg_open(root: u64, @ptr key: [u16], options: u32, access: u32, mut out: u64) -> i32 = "RegOpenKeyExW"
+    fn reg_set_dword(root: u64, @ptr key: [u16], @ptr name: [u16], kind: u32, mut value: u32, size: u32) -> i32 = "RegSetKeyValueW"
+    fn reg_set_string(root: u64, @ptr key: [u16], @ptr name: [u16], kind: u32, @ptr value: [u16], size: u32) -> i32 = "RegSetKeyValueW"
+    fn register_message(@ptr name: [u16]) -> u32 = "RegisterWindowMessageW"
+    fn release_capture() -> i32 = "ReleaseCapture"
+    fn release_dc(w: u64, dc: u64) -> i32 = "ReleaseDC"
+    fn select_object(dc: u64, h: u64) -> u64 = "SelectObject"
+    fn send_input(n: u32, @ptr inputs: [Input], size: i32) -> u32 = "SendInput"
+    fn send_message(w: u64, msg: u32, wp: u64, lp: i64) -> i64 = "SendMessageW"
+    fn send_text(w: u64, msg: u32, wp: u64, @ptr text: [u16]) -> i64 = "SendMessageW"
+    fn set_bk_mode(dc: u64, mode: i32) -> i32 = "SetBkMode"
+    fn set_capture(w: u64) -> u64 = "SetCapture"
+    fn set_dc_brush_color(dc: u64, color: u32) -> u32 = "SetDCBrushColor"
+    fn set_dib_bits(dc: u64, x: i32, y: i32, w: u32, h: u32, sx: i32, sy: i32, start: u32, lines: u32, @ptr bits: [u32], info: BitmapInfo, usage: u32) -> i32 = "SetDIBitsToDevice"
+    fn set_event_hook(min: u32, max: u32, module: u64, callback: std.ffi.CFn<fn(u64, u32, u64, i32, i32, u32, u32)>, pid: u32, thread: u32, flags: u32) -> u64 = "SetWinEventHook"
+    fn set_focus(w: u64) -> u64 = "SetFocus"
+    fn set_foreground_window(w: u64) -> i32 = "SetForegroundWindow"
+    fn set_keyboard_hook(kind: i32, callback: std.ffi.CFn<fn(i32, u64, i64) -> i64>, module: u64, thread: u32) -> u64 = "SetWindowsHookExW"
+    fn set_origin(dc: u64, x: i32, y: i32, old: u64) -> i32 = "SetViewportOrgEx"
+    fn set_pixel(dc: u64, x: i32, y: i32, color: u32) -> i32 = "SetPixelV"
+    fn set_text_color(dc: u64, color: u32) -> u32 = "SetTextColor"
+    fn set_thread_priority(thread: u64, priority: i32) -> i32 = "SetThreadPriority"
+    fn set_timer(w: u64, id: u64, ms: u32, callback: u64) -> u64 = "SetTimer"
+    fn set_window_attribute(w: u64, which: u32, mut value: u32, size: u32) -> i32 = "DwmSetWindowAttribute"
+    fn set_window_long_ptr(w: u64, index: i32, value: i64) -> i64 = "SetWindowLongPtrW"
+    fn set_window_pos(w: u64, after: u64, x: i32, y: i32, cx: i32, cy: i32, flags: u32) -> i32 = "SetWindowPos"
+    fn set_window_text(w: u64, @ptr text: [u16]) -> i32 = "SetWindowTextW"
+    fn show_window(w: u64, show: i32) -> i32 = "ShowWindow"
+    fn theme_part_size(theme: u64, dc: u64, part: i32, state: i32, r: u64, kind: i32, mut size: Size) -> i32 = "GetThemePartSize"
+    fn unhook(hook: u64) -> i32 = "UnhookWindowsHookEx"
+    fn window_from_point(move p: Point) -> u64 = "WindowFromPoint"
+}
+
+pub fn wide(s: str) -> Vec<u16> { std.sys.utf8_to_utf16_nul(s) }

@@ -1,0 +1,107 @@
+namespace bkey
+
+pub struct Macro { pub key: str, pub text: str }
+
+priv fn lines(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for l in text.lines() {
+        let line = std.text.trim_matches(l, " \t\r\u{feff}")
+        if !line.is_empty() && !line.starts_with("#") { out.push(move line) }
+    }
+    out
+}
+
+pub fn parse_exes(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for line in lines(text) {
+        // shortcut: rules with a window title ("app.exe | title") are ignored, add when someone uses them
+        if line.contains("|") { continue }
+        out.push(exe_name(line))
+    }
+    out
+}
+
+/// "C:\\x\\Code.EXE" and "code" both mean "code.exe".
+pub fn exe_name(line: str) -> str {
+    let name = std.text.lower(file_name(std.text.trim_matches(line, " \t\"")))
+    if name.is_empty() || name.ends_with(".exe") { name } else { "$name.exe" }
+}
+
+pub fn file_name(path: str) -> str {
+    let parts = path.split("\\")
+    parts[parts.len() - 1].clone()
+}
+
+/// Steam names the folder after the game; elsewhere show the whole folder.
+pub fn game_folder(path: str) -> str {
+    let steam = path.split("\\common\\")
+    if steam.len() > 1 { return steam[1].split("\\")[0].clone() }
+    path[0..path.len() - file_name(path).len()].clone()
+}
+
+/// The games still typed in, after the user ticked (auto-off) or unticked rows. Games not shown keep their choice.
+pub fn typed_games(old: Vec<str>, rows: Vec<(str, bool)>) -> Vec<str> {
+    let out: Vec<str> = []
+    for name in old {
+        let off = false
+        for r in rows { if r.1 && std.text.lower(r.0) == name { off = true } }
+        if !off { out.push(name.clone()) }
+    }
+    for r in rows {
+        let name = std.text.lower(r.0)
+        if !r.1 && !out.contains(name) { out.push(move name) }
+    }
+    out
+}
+
+priv fn parse_macro(line: str) -> Option<Macro> {
+    let end: u64 = 0
+    while end < line.len() && index_in(" \t:=|", line.byte(end)).is_none() { end += 1 }
+    let key = std.text.lower(line[0..end])
+    let tail = line[end..line.len()].clone()
+    let rest = std.text.trim_matches(tail, " \t")
+    let text = if rest.starts_with("||") {
+        rest[2..rest.len()].clone()
+    } else if rest.starts_with("- ") || rest.starts_with(":") || rest.starts_with("=") {
+        rest[1..rest.len()].clone()
+    } else {
+        rest.clone()
+    }
+    let value = std.text.trim_matches(text, " \t")
+    if key.is_empty() || value.is_empty() || rest == "-" { return .None }
+    .Some(Macro { key, text: value.replace("⏎", "\n") })
+}
+
+pub fn parse_macros(text: str) -> Vec<Macro> {
+    let out: Vec<Macro> = []
+    for line in lines(text) {
+        if parse_macro(line) is .Some(m) { out.push(m.clone()) }
+    }
+    out
+}
+
+/// Only letters, since the engine ends the word at anything else.
+pub fn is_macro_key(key: str) -> bool {
+    for i in 0..key.len() {
+        let c = key.byte(i) | 0x20
+        if key.byte(i) < 0x80 && (c < 'a' || c > 'z') { return false }
+    }
+    !key.is_empty()
+}
+
+/// "vn" keeps the text as written, "Vn" capitalizes it, "VN" makes it upper case.
+pub fn expand(macros: Vec<Macro>, word: str) -> Option<str> {
+    let low = std.text.lower(word)
+    for m in macros {
+        if m.key != low { continue }
+        if word == low { return .Some(m.text.clone()) }
+        let first = std.text.decode_char(word, 0).len
+        if first < word.len() && word == std.text.upper(word) { return .Some(std.text.upper(m.text)) }
+        if word[0..first] == low[0..std.num.min(first, low.len())] { return .Some(m.text.clone()) }
+        let n = std.text.decode_char(m.text, 0).len
+        let out = std.text.upper(m.text[0..n])
+        out.push(m.text[n..m.text.len()])
+        return .Some(move out)
+    }
+    .None
+}

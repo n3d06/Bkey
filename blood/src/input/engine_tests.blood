@@ -1,0 +1,138 @@
+namespace bkey
+
+/// Fake keyboard and app; `down` is what the app believes is held.
+priv struct Desk { e: Engine, field: Vec<u16> = [], down: [bool; 256] = [false; 256], shift: bool = false, ctrl: bool = false, caps: bool = false }
+
+priv fn Desk.new() -> Desk { Desk { e: Engine.new(Style {}) } }
+
+priv fn Desk.apply(mut d: Desk, x: Edit) {
+    assert x.backspaces <= d.field.len()
+    d.field.truncate(d.field.len() - x.backspaces)
+    for u in x.text { d.field.push(u) }
+}
+
+priv fn Desk.press(mut d: Desk, vk: u32) -> Action {
+    let a = d.e.key(Key { vk, shift: d.shift, caps: d.caps, ctrl: d.ctrl, command: d.ctrl })
+    if vk == 0xA0 { d.shift = true }
+    if vk == 0xA2 { d.ctrl = true }
+    if a is .Replace(x) {
+        d.apply(x)
+        return a.clone()
+    }
+    if a is .Expand(x) { d.apply(x) }
+    d.down[vk.to_u64()] = true
+    if d.ctrl { return a }
+    if vk == VK_BACK && !d.field.is_empty() { d.field.truncate(d.field.len() - 1) }
+    if vk == VK_SPACE || (vk >= '0' && vk <= '9') { d.field.push(vk.to_u16()) }
+    if vk >= 'A' && vk <= 'Z' { d.field.push(if d.shift != d.caps { vk.to_u16() } else { vk.to_u16() + 32 }) }
+    a
+}
+
+priv fn Desk.release(mut d: Desk, vk: u32) -> Action {
+    if vk == 0xA0 { d.shift = false }
+    if vk == 0xA2 { d.ctrl = false }
+    d.down[vk.to_u64()] = false
+    d.e.key(Key { vk, up: true, shift: d.shift, caps: d.caps, ctrl: d.ctrl, command: d.ctrl })
+}
+
+priv fn Desk.type_text(mut d: Desk, s: str) {
+    for i in 0..s.len() {
+        let c = s.byte(i)
+        let capital = c >= 'A' && c <= 'Z'
+        let vk: u32 = if c == '<' { VK_BACK } else if c >= 'a' { c.to_u32() - 32 } else { c.to_u32() }
+        if capital { let _ = d.press(0xA0) }
+        let _ = d.press(vk)
+        assert d.release(vk) == .Pass
+        if capital { let _ = d.release(0xA0) }
+    }
+}
+
+test "types a sentence" {
+    let d = Desk.new()
+    d.type_text("Tieengs Vieetj ddepj quas<<as")
+    assert d.field == utf16("Tiếng Việt đẹp qá")
+}
+
+test "holding any game key never leaves it stuck" {
+    for vk in 0..256u32 {
+        let d = Desk.new()
+        assert d.press(vk) == .Pass
+        for _ in 0..50u64 { assert d.press(vk) == .Pass }
+        assert d.down[vk.to_u64()]
+        assert d.release(vk) == .Pass || is_ctrl(vk) || is_shift(vk)
+        assert !d.down[vk.to_u64()]
+    }
+}
+
+test "repeats pass while other keys are pressed" {
+    let d = Desk.new()
+    let _ = d.press('W')
+    let _ = d.press('W')
+    let _ = d.press('A')
+    for _ in 0..20u64 { assert d.press('A') == .Pass }
+    assert d.release('W') == .Pass
+    assert d.release('A') == .Pass
+}
+
+test "a replaced key can still be held" {
+    let d = Desk.new()
+    let _ = d.press('A')
+    let _ = d.release('A')
+    assert d.press('S') is .Replace { .. }
+    assert d.press('S') == .Pass
+    assert d.release('S') == .Pass
+    assert d.field == utf16("ás")
+}
+
+test "ctrl shift toggles" {
+    let d = Desk.new()
+    let _ = d.press(0xA2)
+    let _ = d.press(0xA0)
+    assert d.release(0xA0) == .Toggled
+    assert d.release(0xA2) == .Pass
+    assert !d.e.enabled
+    d.type_text("as")
+    assert d.field == utf16("as")
+    let _ = d.press(0xA0)
+    let _ = d.press(0xA2)
+    assert d.release(0xA2) == .Toggled
+    let _ = d.release(0xA0)
+    let _ = d.press(0xA2)
+    let _ = d.press(0xA0)
+    let _ = d.press('T')
+    let _ = d.release('T')
+    assert d.release(0xA0) == .Pass
+    assert d.release(0xA2) == .Pass
+    assert d.e.enabled
+}
+
+test "shortcuts and arrows end the word" {
+    let keys: [u32; 2] = ['C', 0x25]
+    for vk in keys {
+        let d = Desk.new()
+        d.type_text("a")
+        if vk == 'C' { let _ = d.press(0xA2) }
+        let _ = d.press(vk)
+        let _ = d.release(vk)
+        let _ = d.release(0xA2)
+        d.type_text("s")
+        assert d.field == utf16("as")
+    }
+}
+
+test "caps lock" {
+    let d = Desk.new()
+    d.caps = true
+    d.type_text("vieetj")
+    assert d.field == utf16("VIỆT")
+}
+
+test "macros" {
+    let d = Desk.new()
+    d.e.macros = parse_macros("vn - Việt Nam\nđc được")
+    d.type_text("vn Vn VN ddc vna vn1 vn<n ")
+    assert d.field == utf16("Việt Nam Việt Nam VIỆT NAM được vna vn1 Việt Nam ")
+    d.e.toggle()
+    d.type_text("vn ")
+    assert d.field == utf16("Việt Nam Việt Nam VIỆT NAM được vna vn1 Việt Nam vn ")
+}

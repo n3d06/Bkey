@@ -1,0 +1,50 @@
+namespace bkey
+
+/// Tahoma Bold outlines, moved to the origin.
+priv const GLYPH_H: f64 = 1489.0
+priv const V_SHAPE: [(f64, f64); 7] = [
+    (1414.0, 0.0), (902.0, 1489.0), (512.0, 1489.0), (0.0, 0.0), (388.0, 0.0), (712.0, 1009.0), (1036.0, 0.0),
+]
+priv const E_SHAPE: [(f64, f64); 12] = [
+    (0.0, 1489.0), (0.0, 0.0), (1007.0, 0.0), (1007.0, 284.0), (372.0, 284.0), (372.0, 545.0),
+    (957.0, 545.0), (957.0, 829.0), (372.0, 829.0), (372.0, 1205.0), (1007.0, 1205.0), (1007.0, 1489.0),
+]
+
+priv fn clamp01(x: f64) -> f64 { if x < 0.0 { 0.0 } else if x > 1.0 { 1.0 } else { x } }
+
+priv fn distance(x: f64, y: f64, a: (f64, f64), b: (f64, f64)) -> f64 {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1)
+    let len = dx * dx + dy * dy
+    let t = if len == 0.0 { 0.0 } else { clamp01(((x - a.0) * dx + (y - a.1) * dy) / len) }
+    let (ex, ey) = (x - a.0 - t * dx, y - a.1 - t * dy)
+    std.f64.sqrt(ex * ex + ey * ey)
+}
+
+/// Outlined letter as 32-bit BGRA, snapped to whole pixels so small icons stay sharp.
+pub fn draw_letter(on: bool, size: u64, gray: u8) -> Vec<u8> {
+    let glyph: Vec<(f64, f64)> = if on { V_SHAPE.to_vec() } else { E_SHAPE.to_vec() }
+    let line = std.num.max(size / 16, 1).to_f64()
+    let scale = ((size * 7 / 8).to_f64() - line) / GLYPH_H
+    let width = if on { 1414.0 } else { 1007.0 }
+    let left = (size.to_f64() - line - width * scale) / 2.0
+    let top = (size / 16).to_f64()
+    let pts: Vec<(f64, f64)> = []
+    for p in glyph {
+        let x = std.f64.floor(left + p.0 * scale + 0.5) + line / 2.0
+        let y = std.f64.floor(top + p.1 * scale + 0.5) + line / 2.0
+        pts.push((x, y))
+    }
+    let out: Vec<u8> = Vec.with_capacity(size * size * 4)
+    for y in 0..size {
+        for x in 0..size {
+            let near: f64 = 1000.0
+            for i in 0..pts.len() {
+                let d = distance(x.to_f64() + 0.5, y.to_f64() + 0.5, pts[i], pts[(i + 1) % pts.len()])
+                if d < near { near = d }
+            }
+            for _ in 0..3u64 { out.push(gray) }
+            out.push((clamp01(line / 2.0 + 0.5 - near) * 255.0).to_u8())
+        }
+    }
+    out
+}
